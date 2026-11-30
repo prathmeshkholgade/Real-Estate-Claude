@@ -1,0 +1,10 @@
+import { Router } from 'express';
+import healthRoutes from './health.routes.js';
+
+// Mounts every module router under /api. Shared file: add one line per module.
+const router = Router();
+
+router.use('/health', healthRoutes);
+// router.use('/auth', authRoutes);
+
+export default router;

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+package-lock.json
+e2e/playwright-report/
+e2e/test-results/
+backend/uploads/
+# Markdown docs and Claude setup files are not formatted by Prettier
+*.md
+.claude/
+docs/
+skills-lock.json
+script/
