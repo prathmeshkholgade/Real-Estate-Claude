@@ -12,6 +12,9 @@ Traps already hit, as dated lines. These first ones were learned on an earlier p
 - 2026-10-29: under `jest-fixed-jsdom`, `FormData` is Node's but the global `File` is jsdom's, so `formData.append(name, file)` throws. Build test files with `import { File } from 'node:buffer'`. Use `userEvent.setup({ applyAccept: false })` to test a wrong file type.
 - 2026-10-29: `toHaveScreenshot` baselines are named per platform (`<name>-chromium-win32.png`); Linux CI needs its own.
 
+- 2026-12-01: `User.scope('withPassword').findByIdentifier(...)` with an `include` makes Sequelize 6 select `password_hash` twice (MySQL "Duplicate column name"); load the roles in a second query (`auth.repository.js` `findAccountForLogin`).
+- 2026-12-01: `jest.unstable_mockModule` + `await import(...)` mocks ESM modules (backend `auth.service.test.js`); the mock path is relative to the test file.
+
 ## Windows and shell
 
 - 2026-10-28: Python is not installed; large bash heredocs can fail to parse, so write scratch `.cjs` scripts and run them with node.

@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import eyeIcon from '../../../assets/auth/icon-eye.svg';
+import eyeDisabledIcon from '../../../assets/auth/icon-eye-disabled.svg';
 import { FieldShell, describedBy, inputStyles as styles } from './FieldShell.jsx';
 
 /**
@@ -7,7 +8,7 @@ import { FieldShell, describedBy, inputStyles as styles } from './FieldShell.jsx
  * tap area). Paste is never blocked. The toggle is a toggle button: its accessible name stays
  * "Show password" and aria-pressed tells whether the password is shown (a label that changes as
  * well as aria-pressed would announce a double state). Figma has only the eye icon (no eye-off),
- * so the same icon is used in both states.
+ * so the same icon is used in both states. Disabled (Figma "State=Disabled"): the grey eye.
  */
 export function PasswordInput({
   label,
@@ -50,7 +51,13 @@ export function PasswordInput({
         disabled={disabled}
         onClick={() => setVisible((v) => !v)}
       >
-        <img src={eyeIcon} alt="" width="20" height="20" className={styles.toggleIcon} />
+        <img
+          src={disabled ? eyeDisabledIcon : eyeIcon}
+          alt=""
+          width="20"
+          height="20"
+          className={styles.toggleIcon}
+        />
       </button>
     </FieldShell>
   );

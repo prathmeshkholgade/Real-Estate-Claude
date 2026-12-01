@@ -253,22 +253,6 @@ describe('AD-LOG-01 Login / Default (/login)', () => {
     expect(toggle).toHaveAccessibleName('Show password');
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
   });
-
-  test('submitting does not send a request or show messages yet (AUTH-002)', async () => {
-    useBranding(branding);
-    const requests = [];
-    server.events.on('request:start', ({ request }) => requests.push(request.url));
-    const user = userEvent.setup();
-    renderLogin();
-    await screen.findByText(branding.name);
-    const before = requests.length;
-
-    await user.click(screen.getByRole('button', { name: 'Log in' }));
-    expect(requests.length).toBe(before);
-    expect(screen.queryByText(authMessages.identifier.required)).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Log in' })).toBeInTheDocument();
-    server.events.removeAllListeners();
-  });
 });
 
 describe('portalDescriptionText', () => {

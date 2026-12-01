@@ -171,7 +171,7 @@ The platform portal (`admin.<APP_BASE_DOMAIN>`) uses the same routes: lookups us
 | `SCHOOL_NOT_FOUND` | 404 | `schoolNotFound` | none |
 | `UNAUTHORIZED` / `FORBIDDEN` / `TOO_MANY_REQUESTS` / `VALIDATION_ERROR` | 401 / 403 / 429 / 422 | `commonMessages` | none |
 
-The frontend's refresh-on-401 (RTK Query) must only retry requests sent with an access token; the public auth routes above answer 401 for wrong credentials or codes, and `/api/auth/refresh` itself must never be retried.
+The frontend's refresh-on-401 (RTK Query, `frontend/src/services/api/baseApi.js`) refreshes and retries only a request that was sent with an access token (read from the state when the request is sent); a tokenless request's 401 is returned as it is. As a second guard, a 401 from the public auth routes above (`NO_REFRESH_PATHS`: login, logout, two-step verify and resend, password forgot and reset, invitation accept) is never followed by a refresh, even when a token was sent, because they answer 401 for wrong credentials or codes; `/api/auth/refresh` itself is never retried.
 
 ### Authorization contract for other modules
 

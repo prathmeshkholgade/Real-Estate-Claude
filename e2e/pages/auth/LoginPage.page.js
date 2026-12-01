@@ -2,7 +2,7 @@
 /* global document, window */
 import { expect } from '@playwright/test';
 
-// AD-LOG-01 Login / Default (route /login). Locators by role and label only.
+// AD-LOG-01 Login (route /login): Default, Field error, Error, Loading. Locators by role and label.
 export class LoginPage {
   constructor(page) {
     this.page = page;
@@ -15,6 +15,24 @@ export class LoginPage {
     this.keepLoggedIn = page.getByRole('checkbox', { name: 'Keep me logged in' });
     this.forgotPassword = page.getByRole('button', { name: 'Forgot password?' });
     this.submit = page.getByRole('button', { name: 'Log in' });
+    // AD-LOG-01 / Error: the alert above the fields.
+    this.alert = this.card.getByRole('alert');
+  }
+
+  /** Types the credentials (and ticks Keep me logged in when asked), then presses Log in. */
+  async logIn({ identifier = '', password = '', keepLoggedIn = false } = {}) {
+    if (identifier) await this.identifier.fill(identifier);
+    if (password) await this.password.fill(password);
+    if (keepLoggedIn) await this.keepLoggedIn.check();
+    await this.submit.click();
+  }
+
+  /** The field message linked to an input by aria-describedby (AD-LOG-01 / Field error). */
+  fieldError(input) {
+    return input.evaluate((el) => {
+      const id = el.getAttribute('aria-describedby');
+      return id ? (document.getElementById(id)?.textContent ?? null) : null;
+    });
   }
 
   /** Opens /login on the default host, or on `url` (a school's portal host, fixtures/portal.js). */

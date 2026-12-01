@@ -36,8 +36,10 @@ backend/                @real-estate/backend (layout: .claude/rules/backend.md)
   src/seeders/          .cjs seeders (none yet)
   src/modules/<module>/ routes, controller, service, repository, __tests__
   src/modules/auth/     portal.middleware.js (host -> portal), schools.* (branding route),
-                        auth.senders.js (SMS/email), auth.dbErrors.js (constraint -> AppError)
-  src/routes/index.js   mounts module routers under /api (health, schools)
+                        auth.senders.js (SMS/email), auth.dbErrors.js (constraint -> AppError),
+                        auth.routes/controller/service/repository (sign-in routes, /api/auth),
+                        credentials.service.js (verifyCredentials: the only password check)
+  src/routes/index.js   mounts module routers under /api (health, schools, auth)
   src/app.js            createApp(): no listen, used by tests
   src/server.js         DB connect + version check, listen, graceful shutdown
   src/test/             Jest global setup (create + migrate *_test DB), the test-DB guard and
@@ -48,8 +50,8 @@ frontend/               @real-estate/frontend (layout: .claude/rules/frontend.md
   src/config/env.js     the only reader of import.meta.env
   src/services/api/     baseApi.js (Bearer header, one shared refresh on 401)
   src/modules/auth/store/authSlice.js   access token + user in memory only
-  src/modules/auth/api/authApi.js       getBranding; pages/Login (/login)
-  src/components/ui/    shared design-system components from Figma (AuthLayout, BrandLogo, TextInput, PasswordInput, Checkbox, Button)
+  src/modules/auth/api/authApi.js       getBranding, login; pages/Login (/login)
+  src/components/ui/    shared design-system components from Figma (Alert, AuthLayout, BrandLogo, TextInput, PasswordInput, Checkbox, Button)
   src/components/routing/ProtectedRoute.jsx
   src/lib/applyServerErrors.js
   src/pages/            Home, NotFound
@@ -83,7 +85,7 @@ Routes that need a school add `requireSchoolPortal` after `resolvePortal` (404 `
 
 Development: the Vite `/api` proxy keeps the browser's `Host` (`changeOrigin: false`; the backend ignores the port), and Vite's default `allowedHosts` accepts `*.localhost`, so a school portal opens as `http://<slug>.localhost:<web port>/login` (Chromium and other modern browsers resolve `*.localhost` to loopback), for example `http://greenfield.localhost:5173/login`. The bare `http://localhost:<web port>` uses `DEFAULT_SCHOOL_SLUG`. Playwright opens the fixture schools this way (AUTH-TC-095, 096, 105).
 4. Success: `{ success: true, data, meta? }`. Errors: `errorHandler` formats `{ success: false, error: { code, message, fields? } }` (422 shape in `.claude/rules/validation.md`).
-5. On a 401, `baseApi` calls `POST /api/auth/refresh` once (shared by parallel requests), stores the new access token and retries; if the refresh fails it logs the user out. The refresh endpoint is built by the `auth` module and must return `{ success: true, data: { accessToken, user } }`.
+5. On a 401, `baseApi` calls `POST /api/auth/refresh` once (shared by parallel requests), stores the new access token and retries; if the refresh fails it logs the user out. A 401 from the public auth routes (`NO_REFRESH_PATHS` in `baseApi.js`: login, logout, two-step verify/resend, password forgot/reset, invitation accept, refresh) is an answer to the person and is returned as it is, with no refresh. The refresh endpoint is built by the `auth` module and must return `{ success: true, data: { accessToken, user } }`.
 
 ## Error codes
 
@@ -113,7 +115,7 @@ Backend (`backend/.env`, names in `backend/env.example`, validated in `backend/s
 - `COOKIE_SECURE`: true in production (HTTPS-only cookies)
 - `LOG_LEVEL`: pino level (forced to silent in tests)
 - `BODY_LIMIT`: JSON/form body size limit (default 100kb)
-- `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_MAX`: rate limits (per IP). Jest (`src/test/testEnv.js`) and the Playwright API server (`e2e/playwright.config.js`) set `AUTH_RATE_LIMIT_MAX=10000` so normal tests never get 429. The limiters use express-rate-limit's in-memory store, so the counts are per API instance: a shared store (for example Redis) is needed before running several API instances. `authLimiter` is attached to the sign-in routes from AUTH-002
+- `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_MAX`: rate limits (per IP). Jest (`src/test/testEnv.js`) and the Playwright API server (`e2e/playwright.config.js`) set `AUTH_RATE_LIMIT_MAX=10000` so normal tests never get 429. The limiters use express-rate-limit's in-memory store, so the counts are per API instance: a shared store (for example Redis) is needed before running several API instances. `authLimiter` is attached to the sign-in routes from AUTH-002 (`createAuthRouter({ limiter })` in `backend/src/modules/auth/auth.routes.js`; a test passes a small limiter)
 - `UPLOAD_DIR` (default `uploads`, relative to `backend/`), `UPLOAD_MAX_FILE_SIZE_MB`
 
 Frontend: `VITE_API_BASE_URL` (optional, default `/api`). Dev server: `WEB_PORT`, `API_PROXY_TARGET`.
@@ -133,7 +135,7 @@ Module worktrees use the next free row in `docs/execution/README.md`.
 
 - Local development: `real_estate` database, `npm run dev`
 - Tests (Jest + Playwright): `real_estate_test` database, `NODE_ENV=test`
-- E2E (`e2e/playwright.config.js`): the API web server is never reused (`reuseExistingServer: false`), so its test-only env (`DEFAULT_SCHOOL_SLUG`, `APP_BASE_DOMAIN`, `AUTH_RATE_LIMIT_MAX`) always applies; the Vite web server may be reused locally (it has no test-only settings). `e2e/global-setup.js` undoes and re-runs the Greenfield sample seeder each run: when a later ticket adds rows that reference Greenfield (sign-in sessions, auth events, login challenges, ...), that undo must be extended to delete them first (or the undo fails on the foreign keys)
+- E2E (`e2e/playwright.config.js`): the API web server is never reused (`reuseExistingServer: false`), so its test-only env (`DEFAULT_SCHOOL_SLUG`, `APP_BASE_DOMAIN`, `AUTH_RATE_LIMIT_MAX`) always applies; the Vite web server may be reused locally (it has no test-only settings). `e2e/global-setup.js` undoes and re-runs the Greenfield sample seeder and the e2e fixtures each run; before the undo, `e2e/fixtures/reset-greenfield-activity.cjs` deletes Greenfield's auth events, refresh tokens, sign-in sessions, login challenges and password links (AUTH-002), so the undo never fails on a foreign key. A later ticket that adds other rows referencing Greenfield must add them there. The e2e sign-in journeys use test-only accounts with a known password (`e2e/fixtures/seeders/20261201130000-e2e-greenfield-staff.cjs`), not the sample accounts (their password comes from `SEED_DEV_PASSWORD`)
 - Testing and production: not defined yet
 
 ## Architecture constraints
@@ -149,4 +151,5 @@ Module worktrees use the next free row in `docs/execution/README.md`.
 - Logging: the pino `err` serializer (`serializeError` in `backend/src/utils/logger.js`, also passed to `pino-http`) never logs a Sequelize error's `sql`, `parameters`, `sqlMessage`, `original` / `parent`, its message or its row values; it keeps name, code, errno, sqlState and the constraint name.
 - SMS and email go through `getSenders()` (`backend/src/modules/auth/auth.senders.js`). Only log-only senders exist (they write the message to the server log, recipient masked); `server.js` calls `getSenders()` before connecting, and in production it throws, so the API refuses to start until a real provider is added.
 - Exception to "no secrets in logs" (AUTH-BR-18, AUTH-BR-28): in development and test only, the log-only senders write two-step codes and reset/invitation links to the server log on purpose, as the documented way to read them; production refuses to start with log senders.
+- Password logins go only through `verifyCredentials` (`backend/src/modules/auth/credentials.service.js`, AUTH-002): lookup with `User.findByIdentifier` on the portal's school key, bcrypt against a dummy hash when the account is unknown or has no password, one 401 `INVALID_CREDENTIALS` for every failure. Lockout (AUTH-003) is added inside it; the platform portal (AUTH-009) calls it with `portal.kind === 'platform'`. What follows the right password (refusals, two-step, sign-in) is decided in `auth.service.js`.
 - Services map auth-table MySQL errors with `mapAuthDbError` (`backend/src/modules/auth/auth.dbErrors.js`): user-facing unique keys → 409 `CONFLICT` with the shared message on the field, invalid references → 404, still-referenced rows → 409, two-step counter CHECKs → their two-step errors, everything else → 500 (logged with the constraint name only).

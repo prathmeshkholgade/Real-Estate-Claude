@@ -7,7 +7,7 @@ Prefix `AUTH`. Branch `feature/auth`. Spec: [docs/modules/auth/README.md](../../
 | ID  | Title | Status | Blocked by |
 | --- | ----- | ------ | ---------- |
 | [AUTH-001](tickets/AUTH-001-school-branding-on-portal.md) | Show the school's branding on its portal | done (2026-12-01) | – |
-| [AUTH-002](tickets/AUTH-002-sign-in-staff-email-staff-id.md) | Sign in staff with email or staff ID | ready-for-agent | AUTH-001 |
+| [AUTH-002](tickets/AUTH-002-sign-in-staff-email-staff-id.md) | Sign in staff with email or staff ID | done (2026-12-01) | AUTH-001 |
 | [AUTH-003](tickets/AUTH-003-lock-account-wrong-passwords.md) | Lock the account after 5 wrong passwords | ready-for-agent | AUTH-002 |
 | [AUTH-004](tickets/AUTH-004-verify-admin-sms-code.md) | Verify admin sign-in with an SMS code | ready-for-agent | AUTH-002 |
 | [AUTH-005](tickets/AUTH-005-refresh-and-logout.md) | Keep staff signed in, refresh and log out | ready-for-agent | AUTH-002 |

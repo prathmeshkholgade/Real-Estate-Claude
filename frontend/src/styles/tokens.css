@@ -29,6 +29,11 @@
   /* Colors: status */
   --color-status-error: #dc2626;
   --color-status-error-text: #b91c1c;
+  --color-status-error-subtle: #fef2f2;
+  --color-status-warning-text: #b45309;
+  --color-status-warning-subtle: #fffbeb;
+  --color-status-success-text: #15803d;
+  --color-status-success-subtle: #f0fdf4;
 
   /* Spacing */
   --space-1: 4px;

@@ -1,0 +1,138 @@
+import { models, sequelize } from '../../models/index.js';
+import { mapAuthDbError } from './auth.dbErrors.js';
+
+const { User, UserRole, Role, Permission, RolePermission, SignInSession, RefreshToken, AuthEvent } =
+  models;
+
+// Data access of the sign-in routes (docs/modules/auth/db.md "Rules for services"). Every MySQL
+// constraint or trigger error is mapped with mapAuthDbError, so raw MySQL text never reaches a client.
+const mapped = async (work) => {
+  try {
+    return await work();
+  } catch (err) {
+    throw mapAuthDbError(err);
+  }
+};
+
+const USER_AGENT_MAX = 512; // sign_in_sessions.user_agent, auth_events.user_agent
+const IP_MAX = 45; // VARCHAR(45)
+const clip = (value, max) => (value == null ? null : String(value).slice(0, max));
+
+/**
+ * The account a person typed, with its password hash, or null: ONE query, the same for a known
+ * and an unknown identifier, so the database work before bcrypt does not reveal whether the
+ * account exists (AUTH-BR-04). Its roles are loaded only after the right password
+ * (findRoleCodes). Only through User.findByIdentifier on school_key (the portal's school id, 0 on
+ * the platform portal), so an account of another school is never found (AUTH-BR-35, AUTH-TC-031).
+ * -> { id, schoolId, fullName, email, staffId, mobile, passwordHash, status, ... } | null
+ */
+export const findAccountForLogin = (schoolKey, lookup) =>
+  mapped(() =>
+    User.scope('withPassword').findByIdentifier(schoolKey, lookup, {
+      raw: true,
+    }),
+  );
+
+// The role codes of an account, sorted. A separate query: an `include` together with the
+// withPassword scope makes Sequelize 6 select password_hash twice (MySQL "Duplicate column name").
+export const findRoleCodes = (userId) =>
+  mapped(async () => {
+    const roles = await UserRole.findAll({
+      attributes: [],
+      where: { userId },
+      include: [{ model: Role, as: 'role', attributes: ['code'], required: true }],
+      raw: true,
+    });
+    return roles.map((r) => r['role.code']).sort();
+  });
+
+// The permission codes of these roles (role_permissions), sorted, without duplicates.
+export const findPermissionCodes = (roleCodes) =>
+  mapped(async () => {
+    if (!roleCodes.length) return [];
+    const rows = await RolePermission.findAll({
+      attributes: [],
+      include: [
+        { model: Role, as: 'role', attributes: [], where: { code: roleCodes }, required: true },
+        { model: Permission, as: 'permission', attributes: ['code'], required: true },
+      ],
+      raw: true,
+    });
+    return [...new Set(rows.map((r) => r['permission.code']))].sort();
+  });
+
+/**
+ * One security event (AUTH-BR-36). schoolId is the portal's school (NULL on the platform portal),
+ * userId only from a lookup scoped to that school (trg_auth_events_same_school). Never a password,
+ * code, token or the typed identifier.
+ */
+export const recordAuthEvent = (
+  { eventType, userId = null, schoolId = null, ip, userAgent },
+  options = {},
+) =>
+  mapped(() =>
+    AuthEvent.create(
+      {
+        eventType,
+        userId,
+        schoolId,
+        ipAddress: clip(ip ?? '', IP_MAX),
+        userAgent: clip(userAgent, USER_AGENT_MAX),
+      },
+      options,
+    ),
+  );
+
+/**
+ * Signs an account in, in one transaction: the sign-in session (AUTH-BR-20), its first refresh
+ * token (hash only, AUTH-BR-19: refresh = { tokenHash, jti, expiresAt }, never the token itself),
+ * last_login_at, and the login_succeeded event. -> { signInSessionId }
+ *
+ * LOCK ORDER (keep it, also in AUTH-003 when the lockout counters are written here or next to it):
+ * the users row is locked FIRST, by the UPDATE of last_login_at, before any insert. The inserts
+ * into sign_in_sessions / refresh_tokens / auth_events take a shared lock on the users row (foreign
+ * key check); if the UPDATE came after them, two simultaneous sign-ins of one account would each
+ * hold the shared lock and wait for the other's exclusive one: an InnoDB deadlock (errno 1213, a
+ * 500 for one of them). With the exclusive lock first, the second sign-in simply waits (AUTH-TC-145).
+ */
+export const createSignIn = ({
+  user,
+  schoolId,
+  keepLoggedIn,
+  expiresAt,
+  ip,
+  userAgent,
+  refresh,
+  now,
+}) =>
+  mapped(() =>
+    sequelize.transaction(async (transaction) => {
+      // First statement: the exclusive lock on the users row (see LOCK ORDER above).
+      await User.update({ lastLoginAt: now }, { where: { id: user.id }, transaction });
+      const session = await SignInSession.create(
+        {
+          userId: user.id,
+          keepLoggedIn,
+          expiresAt,
+          lastUsedAt: now,
+          ipAddress: clip(ip ?? '', IP_MAX),
+          userAgent: clip(userAgent, USER_AGENT_MAX),
+        },
+        { transaction },
+      );
+      await RefreshToken.create(
+        {
+          signInSessionId: session.id,
+          tokenHash: refresh.tokenHash,
+          jti: refresh.jti,
+          expiresAt: refresh.expiresAt,
+        },
+        { transaction },
+      );
+      await recordAuthEvent(
+        { eventType: 'login_succeeded', userId: user.id, schoolId, ip, userAgent },
+        { transaction },
+      );
+      return { signInSessionId: session.id };
+    }),
+  );

@@ -1,6 +1,6 @@
 # auth: status
 
-Last updated: 2026-12-01 (AUTH-001 done)
+Last updated: 2026-12-01 (AUTH-002 done)
 
 ## Now
 
@@ -13,9 +13,15 @@ Last updated: 2026-12-01 (AUTH-001 done)
 - AUTH-001 done 2026-12-01: portal resolution from the host (`TRUST_PROXY`, `requireSchoolPortal`), public branding endpoint, auth rate limiter (attached in AUTH-002), log-only senders, auth DB-error mapping, AD-LOG-01 Default page and shared UI parts, self-hosted Inter, e2e with real `*.localhost` subdomains and visual baselines. qa-reviewer and `/code-review` findings fixed. Tests AUTH-TC-069..112.
 - Dev setup done by the developer 2026-12-01: dev DB migrated and seeded with the Greenfield sample; `backend/.env` has `APP_BASE_DOMAIN`, `DEFAULT_SCHOOL_SLUG=greenfield`, `TWO_STEP_CODE_SECRET`.
 
+- AUTH-002 done 2026-12-01 (backend, frontend, e2e, qa-reviewer and `/code-review` fixes incl. the concurrent sign-in deadlock, AUTH-TC-113..152). Backend: `POST /api/auth/login` on the school portal, the one credential check `verifyCredentials` (`credentials.service.js`), sign-in session + hashed refresh token + cookie in one transaction, refusals after the right password, security events, `authLimiter` attached. Tests AUTH-TC-113..124. **Temporary:** admin roles get `{ status: 'two_step_required', fullName, mobileMasked }` without a challenge; completed by AUTH-004 (see the ticket's Verification).
+
+- AUTH-002 frontend: AD-LOG-01 Field error, Error and Loading with the shared `Alert`; token and `Me` only in the Redux auth slice; Home on `signed_in`; refresh-on-401 never for the public auth routes. Tests AUTH-TC-125..136.
+- AUTH-002 e2e: `e2e/tests/auth/login.spec.js` (email and staff ID journeys, wrong password, client and server parity, Loading, visual baselines); e2e fixture staff accounts; `e2e/global-setup.js` resets the fixture schools' sign-in activity first. Tests AUTH-TC-137..144.
+- AUTH-002 review fixes done 2026-12-01 (not committed): simultaneous sign-ins deadlock fixed (users row locked first), permissions loaded before the sign-in is written, roles loaded only after the right password, guard test for the one password check, refresh only for requests sent with a token, 422 without a matching field shows the alert, focus after a server 422, event IP asserted, third e2e account for the failure tests and reset of every fixture school. Tests AUTH-TC-145..152. Ticket status `in-progress` until the lead marks it done.
+
 ## Next actions
 
-- Next ticket: AUTH-002 (sign in staff with email or staff ID), after the developer approves.
+- Next ticket: AUTH-003 (lock the account after 5 wrong passwords), inside `verifyCredentials`, keeping the lock-the-user-row-first order.
 - Open design questions in figma.md (school colour theming, eye-off icon, branding failed state, description missing) and AUTH-Q-002, AUTH-Q-004.
 - Services must follow "Rules for services" in db.md (the school comes from the host; token lookups check the school; the inviter may create accounts), with tests. Map the trigger errors (`trg_*`) like the constraint names. Also apply "Notes for stage 4" in db.md (SMS stub outside production, email rule order).
 
