@@ -2,6 +2,7 @@
 
 - Treat credentials, tokens, private keys, production data, and personal data as sensitive.
 - Never print secrets into chat, logs, tests, documentation, or commits.
+  - One explicit exception (AUTH-BR-18, AUTH-BR-28): in development and test only, the log-only SMS/email senders write two-step codes and reset/invitation links to the server log on purpose; production refuses to start with log senders.
 - Use environment variables or the project's approved secret-management approach.
 - Apply least privilege to application credentials and database accounts.
 - Validate input, enforce authorization server-side, and use safe database/query APIs.

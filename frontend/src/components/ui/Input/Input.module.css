@@ -1,0 +1,144 @@
+/* Figma "Input / Text" and "Input / Password", size L (214:200, 262:2626). */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--font-label-m-size);
+  line-height: var(--font-label-m-line-height);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+
+/* The bordered box. The 2px states (focus, error) take 1px of padding so the content does not move. */
+.field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--space-12);
+  padding: 0 var(--space-3);
+  background: var(--color-surface-raised);
+  border: var(--border-width-default) solid var(--color-border-control);
+  border-radius: var(--radius-md);
+}
+
+.field:hover {
+  border-color: var(--color-text-secondary);
+}
+
+.field:focus-within,
+.fieldError,
+.fieldError:hover {
+  border-width: var(--border-width-strong);
+  padding: 0 calc(var(--space-3) - var(--border-width-default));
+}
+
+.field:focus-within {
+  border-color: var(--color-brand-default);
+}
+
+.fieldError,
+.fieldError:hover,
+.fieldError:focus-within {
+  border-color: var(--color-status-error);
+}
+
+.fieldDisabled,
+.fieldDisabled:hover {
+  background: var(--color-bg-subtle);
+  border-color: var(--color-border-default);
+}
+
+.input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-body-m-size);
+  line-height: var(--font-body-m-line-height);
+  color: var(--color-text-primary);
+}
+
+.input::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 1;
+}
+
+.input:disabled {
+  color: var(--color-text-disabled);
+}
+
+.labelDisabled {
+  color: var(--color-text-disabled);
+}
+
+/* Show/hide password: 20 px icon with a 44 x 44 tap area (Figma "Show password · tap area"). */
+.toggle {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.toggle::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--icon-md) - 44px) / 2);
+}
+
+.toggle:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus-ring);
+  outline-offset: var(--space-1);
+}
+
+.toggle:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.toggleIcon {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.message {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line-height);
+}
+
+.helper {
+  color: var(--color-text-secondary);
+}
+
+.error {
+  color: var(--color-status-error-text);
+}
+
+.errorIcon {
+  flex: 0 0 auto;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}

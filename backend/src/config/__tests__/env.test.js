@@ -1,4 +1,5 @@
 import { env, validateEnv } from '../env.js';
+import { RESERVED_SLUGS } from '../../modules/auth/portal.constants.js';
 
 // Synthetic values only: never a real secret.
 const secret = (c) => c.repeat(40);
@@ -11,6 +12,7 @@ const base = {
   JWT_REFRESH_SECRET: secret('b'),
   TWO_STEP_CODE_SECRET: secret('c'),
 };
+const prodBase = { ...base, NODE_ENV: 'production', APP_BASE_DOMAIN: 'schools.example' };
 const problems = (source) => {
   const { error } = validateEnv(source);
   return error ? error.details.map((d) => d.path.join('.')) : [];
@@ -45,9 +47,9 @@ describe('env schema: auth settings (AUTH-TC-059)', () => {
   test('TWO_STEP_CODE_SECRET is required outside tests, at least 32 characters', () => {
     const { TWO_STEP_CODE_SECRET: _omit, ...withoutSecret } = base;
     expect(problems(withoutSecret)).toEqual(['TWO_STEP_CODE_SECRET']);
-    expect(problems({ ...withoutSecret, NODE_ENV: 'production' })).toEqual([
-      'TWO_STEP_CODE_SECRET',
-    ]);
+    expect(
+      problems({ ...withoutSecret, NODE_ENV: 'production', APP_BASE_DOMAIN: 'schools.example' }),
+    ).toEqual(['TWO_STEP_CODE_SECRET']);
     expect(problems({ ...base, TWO_STEP_CODE_SECRET: 'short' })).toEqual(['TWO_STEP_CODE_SECRET']);
   });
 
@@ -75,9 +77,38 @@ describe('env schema: auth settings (AUTH-TC-059)', () => {
     expect(problems({ ...base, DEFAULT_SCHOOL_SLUG: 'Green_Field' })).toEqual([
       'DEFAULT_SCHOOL_SLUG',
     ]);
-    expect(
-      problems({ ...base, NODE_ENV: 'production', DEFAULT_SCHOOL_SLUG: 'greenfield' }),
-    ).toEqual(['DEFAULT_SCHOOL_SLUG']);
+    expect(problems({ ...prodBase, DEFAULT_SCHOOL_SLUG: 'greenfield' })).toEqual([
+      'DEFAULT_SCHOOL_SLUG',
+    ]);
+  });
+
+  test('an empty DEFAULT_SCHOOL_SLUG (as in env.example) means unset, also in production (AUTH-TC-078)', () => {
+    expect(validateEnv({ ...base, DEFAULT_SCHOOL_SLUG: '' }).value.DEFAULT_SCHOOL_SLUG).toBe(
+      undefined,
+    );
+    expect(problems({ ...prodBase, DEFAULT_SCHOOL_SLUG: '' })).toEqual([]);
+  });
+
+  test('DEFAULT_SCHOOL_SLUG refuses the reserved slugs (the same list as the portal resolver)', () => {
+    expect(RESERVED_SLUGS).toEqual(['admin', 'www', 'api']);
+    for (const slug of RESERVED_SLUGS) {
+      const { error } = validateEnv({ ...base, DEFAULT_SCHOOL_SLUG: slug });
+      expect(error.details.map((d) => [d.path.join('.'), d.message])).toEqual([
+        [
+          'DEFAULT_SCHOOL_SLUG',
+          'DEFAULT_SCHOOL_SLUG must not be a reserved slug (admin, www, api)',
+        ],
+      ]);
+    }
+  });
+
+  test('APP_BASE_DOMAIN is required in production (no localhost default there)', () => {
+    const { APP_BASE_DOMAIN: _omit, ...prodWithoutDomain } = prodBase;
+    expect(problems(prodWithoutDomain)).toEqual(['APP_BASE_DOMAIN']);
+    expect(problems({ ...prodWithoutDomain, APP_BASE_DOMAIN: '' })).toEqual(['APP_BASE_DOMAIN']);
+    expect(validateEnv(prodBase).value.APP_BASE_DOMAIN).toBe('schools.example');
+    // Outside production it still defaults to localhost.
+    expect(validateEnv({ ...base, NODE_ENV: 'test' }).value.APP_BASE_DOMAIN).toBe('localhost');
   });
 
   test('APP_BASE_DOMAIN must be a host name', () => {
@@ -85,5 +116,30 @@ describe('env schema: auth settings (AUTH-TC-059)', () => {
       'school.example',
     );
     expect(problems({ ...base, APP_BASE_DOMAIN: 'http://x/' })).toEqual(['APP_BASE_DOMAIN']);
+  });
+});
+
+describe('env schema: TRUST_PROXY (AUTH-TC-075)', () => {
+  const trust = (value) => validateEnv({ ...base, TRUST_PROXY: value });
+
+  test('is off by default, when empty and with "false"', () => {
+    expect(validateEnv(base).value.TRUST_PROXY).toBe(false);
+    expect(trust('').value.TRUST_PROXY).toBe(false);
+    expect(trust('false').value.TRUST_PROXY).toBe(false);
+  });
+
+  test('takes a hop count (1-10) or a list of trusted proxy addresses', () => {
+    expect(trust('1').value.TRUST_PROXY).toBe(1);
+    expect(trust('loopback, 10.0.0.0/8 ,::1').value.TRUST_PROXY).toEqual([
+      'loopback',
+      '10.0.0.0/8',
+      '::1',
+    ]);
+  });
+
+  test('refuses "true" (would trust any client), 0, 11 and anything else', () => {
+    for (const bad of ['true', '0', '11', '1.5', 'everyone', '10.0.0.0/8, nope']) {
+      expect(problems({ ...base, TRUST_PROXY: bad })).toEqual(['TRUST_PROXY']);
+    }
   });
 });

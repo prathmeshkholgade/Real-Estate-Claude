@@ -1,0 +1,130 @@
+/* Figma "Button / Primary" (212:90) and "Button / Tertiary" (212:286), sizes S, M, L. */
+.button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+}
+
+.button:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus-ring);
+  outline-offset: var(--border-width-strong);
+}
+
+.button:disabled {
+  cursor: default;
+}
+
+.sizeS {
+  height: var(--space-8);
+  padding: 0 var(--space-3);
+  gap: var(--space-1);
+  font-size: var(--font-label-s-size);
+  line-height: var(--font-label-s-line-height);
+}
+
+.sizeM {
+  height: var(--space-10);
+  padding: 0 var(--space-4);
+  gap: var(--space-2);
+  font-size: var(--font-label-m-size);
+  line-height: var(--font-label-m-line-height);
+}
+
+.sizeL {
+  height: var(--space-12);
+  padding: 0 var(--space-6);
+  gap: var(--space-2);
+  font-size: var(--font-label-m-size);
+  line-height: var(--font-label-m-line-height);
+}
+
+.fullWidth {
+  width: 100%;
+}
+
+/* Primary */
+.primary {
+  background: var(--color-brand-default);
+  color: var(--color-text-on-brand);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--color-brand-hover);
+}
+
+.primary:active:not(:disabled) {
+  background: var(--color-brand-pressed);
+}
+
+.primary:disabled {
+  background: var(--color-bg-subtle);
+  color: var(--color-text-disabled);
+}
+
+/* Loading keeps the brand colour (Figma "State=Loading"), not the disabled grey. */
+.primary.loading,
+.primary.loading:hover {
+  background: var(--color-brand-default);
+  color: var(--color-text-on-brand);
+}
+
+/* Tertiary */
+.tertiary {
+  color: var(--color-brand-default);
+}
+
+.tertiary:hover:not(:disabled) {
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-hover);
+}
+
+.tertiary:active:not(:disabled) {
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-pressed);
+}
+
+.tertiary:disabled {
+  color: var(--color-text-disabled);
+}
+
+/* Loading: a centred spinner replaces the label; the label keeps the width and the accessible name. */
+.loading .label {
+  opacity: 0;
+}
+
+.spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  margin: calc(var(--icon-md) / -2) 0 0 calc(var(--icon-md) / -2);
+  animation: spin 1s linear infinite;
+}
+
+.sizeS .spinner {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin: calc(var(--icon-sm) / -2) 0 0 calc(var(--icon-sm) / -2);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}

@@ -1,0 +1,84 @@
+/*
+ * Two-column auth layout (AD-LOG-01 / AD-LOG-02): brand panel (560 px at the 1440 frame) + form side
+ * with the 440 px card centred. Below 1024 px the brand panel stacks above the card (figma.md, assumed:
+ * Figma has no narrow frame).
+ */
+.layout {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--color-bg-default);
+}
+
+.brand {
+  flex: 0 0 min(560px, 40%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-6);
+  padding: var(--space-16);
+  background: var(--color-brand-primary);
+  color: var(--color-text-on-brand);
+  overflow: hidden;
+}
+
+.brandTop,
+.brandMessage,
+.brandFooter {
+  min-width: 0;
+}
+
+.formSide {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8) var(--space-6);
+}
+
+/* Figma "Login card" (263:13). */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: 440px;
+  padding: var(--space-10);
+  background: var(--color-surface-raised);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+}
+
+@media (max-width: 1023px) {
+  .layout {
+    flex-direction: column;
+  }
+
+  .brand {
+    flex: 0 0 auto;
+    justify-content: flex-start;
+    padding: var(--space-8) var(--space-6);
+  }
+
+  .formSide {
+    flex: 1 0 auto;
+    justify-content: flex-start;
+    padding: var(--space-8) var(--space-6);
+  }
+}
+
+@media (max-width: 479px) {
+  .brand {
+    padding: var(--space-6) var(--space-4);
+  }
+
+  .formSide {
+    padding: var(--space-6) var(--space-4);
+  }
+
+  .card {
+    padding: var(--space-6) var(--space-4);
+  }
+}

@@ -71,6 +71,7 @@ Versions installed on 2026-11-30 (ranges in each `package.json`, exact versions 
 | react-router | 8.5.3 | Routing |
 | react-hook-form | 7.92.0 | Forms |
 | @hookform/resolvers | 7.0.10 | `joiResolver` to use the shared Joi schemas in forms |
+| @fontsource/inter | 5.3.0 | Inter (the Figma text-style font), self-hosted: only weights 400/500/600/700 imported in `main.jsx`. Replaces the Google Fonts link (added 2026-12-01, AUTH-001 review): no third-party request with the user's IP (privacy), works offline, and gives stable visual baselines. Font licence: SIL OFL 1.1 (in the package) |
 | vite, @vitejs/plugin-react (dev) | 8.4.0, 6.3.0 | Dev server with `/api` proxy, and build |
 | jest, babel-jest, @babel/core, @babel/preset-env, @babel/preset-react (dev) | 30.5.2, 30.5.2, 8.1.4, 8.1.4, 8.0.1 | Component tests; Babel only compiles JSX (native ESM) |
 | jest-environment-jsdom (dev) | 30.5.2 | Browser-like DOM for tests |

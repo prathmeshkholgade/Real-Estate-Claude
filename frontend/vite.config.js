@@ -34,8 +34,13 @@ export default defineConfig({
   server: {
     port,
     strictPort: true,
+    // Vite's default allowedHosts accepts localhost and every *.localhost name, so school portals
+    // open in development as http://<slug>.localhost:<port> (Chromium resolves *.localhost to
+    // loopback). No allowedHosts change is needed.
     proxy: {
-      '/api': { target: apiTarget, changeOrigin: true },
+      // changeOrigin: false keeps the browser's Host (for example greenfield.localhost:5173), so
+      // the API resolves the school from it (DEC-002; the backend ignores the port).
+      '/api': { target: apiTarget, changeOrigin: false },
     },
   },
   preview: { port, strictPort: true },

@@ -2,8 +2,38 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { Joi } from '@real-estate/shared';
 import loadEnv from './loadEnv.cjs';
+import { RESERVED_SLUGS, SLUG_PATTERN } from '../modules/auth/portal.constants.js';
 
 const positiveInt = (fallback) => Joi.number().integer().positive().default(fallback);
+
+// TRUST_PROXY -> Express "trust proxy": false (default), a hop count, or trusted proxy addresses.
+// `true` is refused: it would trust X-Forwarded-For / X-Forwarded-Host from any client.
+const PROXY_NAMES = ['loopback', 'linklocal', 'uniquelocal'];
+const proxyAddress = Joi.alternatives().try(
+  Joi.string().valid(...PROXY_NAMES),
+  Joi.string().ip({ cidr: 'optional' }),
+);
+const trustProxy = Joi.alternatives()
+  .try(
+    Joi.boolean().valid(false),
+    Joi.number().integer().min(1).max(10),
+    Joi.string().custom((value, helpers) => {
+      const list = value
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!list.length || list.some((item) => proxyAddress.validate(item).error)) {
+        return helpers.error('any.invalid');
+      }
+      return list;
+    }),
+  )
+  .empty('')
+  .default(false)
+  .messages({
+    'alternatives.match':
+      'TRUST_PROXY must be false, a hop count from 1 to 10, or a comma-separated list of proxy addresses (loopback, linklocal, uniquelocal, IP or CIDR)',
+  });
 
 // Every variable the backend reads. Messages here are for the developer's console only (never
 // sent to a user), and none of them prints a value.
@@ -40,11 +70,27 @@ export const envSchema = Joi.object({
   // School from the host (DEC-002): <slug>.<APP_BASE_DOMAIN> is a school portal and
   // admin.<APP_BASE_DOMAIN> the platform portal. DEFAULT_SCHOOL_SLUG is used for a host without a
   // subdomain (plain localhost) in development and tests only; never set it in production.
-  APP_BASE_DOMAIN: Joi.string().hostname().default('localhost'),
+  // APP_BASE_DOMAIN defaults to localhost outside production only: production must name its domain.
+  APP_BASE_DOMAIN: Joi.string()
+    .hostname()
+    .when('NODE_ENV', {
+      is: 'production',
+      then: Joi.required(),
+      otherwise: Joi.optional().default('localhost'),
+    })
+    .messages({ 'any.required': 'APP_BASE_DOMAIN is required in production' }),
   DEFAULT_SCHOOL_SLUG: Joi.string()
-    .pattern(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/)
+    .pattern(SLUG_PATTERN)
+    .invalid(...RESERVED_SLUGS)
+    .empty('')
     .when('NODE_ENV', { is: 'production', then: Joi.forbidden() })
-    .messages({ 'any.unknown': 'DEFAULT_SCHOOL_SLUG must not be set in production' }),
+    .messages({
+      'any.unknown': 'DEFAULT_SCHOOL_SLUG must not be set in production',
+      'any.invalid': `DEFAULT_SCHOOL_SLUG must not be a reserved slug (${RESERVED_SLUGS.join(', ')})`,
+    }),
+  // Off unless the API runs behind a known reverse proxy. Decides whether X-Forwarded-For (req.ip,
+  // the per-IP rate limits) and X-Forwarded-Host (the school portal) are believed.
+  TRUST_PROXY: trustProxy,
   COOKIE_SECURE: Joi.boolean().default(false),
   LOG_LEVEL: Joi.string()
     .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent')

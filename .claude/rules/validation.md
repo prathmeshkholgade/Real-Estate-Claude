@@ -7,6 +7,7 @@ This is a fixed rule for every form and every API: apply it without asking. Ever
 - Every schema is validated with the shared `VALIDATION_OPTIONS` (`abortEarly: false`, `convert: true`, unknown keys refused, never stripped) and its errors are mapped by the shared `joiErrorToFields` / `validateWith`, in the API and in the form alike.
 - All user-facing validation messages live in `shared/src/messages/<module>.messages.js` (plus `common.messages.js` for generic ones).
 - `backend/` and `frontend/` import both from the `shared` workspace package. Never redefine a rule or retype a message string in either app.
+- The one exception: the backend env config schema (`backend/src/config/env.js`, built with the shared `Joi`) is the only Joi schema allowed in `backend/`. It validates developer configuration, not user input, and its messages go to the developer's console only.
 - A schema never contains an inline string literal as a message. Every message is a reference to a messages constant, set with `.messages({ '<joi error code>': m.<key> })` for every error code the rule can produce, so Joi's default English text never reaches a user.
 
 ## Every field is validated explicitly

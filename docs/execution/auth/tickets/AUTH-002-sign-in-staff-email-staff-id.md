@@ -19,6 +19,7 @@ A staff member types their email or staff ID and password on their school's logi
 - [ ] Errors: after the right password, disabled returns 403 `ACCOUNT_DISABLED`, no staff role returns 403 `NOT_STAFF` (with the school short name), admin without mobile returns 403 `NO_MOBILE`.
 - [ ] An account of another school, or a super admin, cannot sign in on a school portal (401 `INVALID_CREDENTIALS`).
 - [ ] Validation: identifier and password reject empty, too long and malformed input with the shared messages; the API `error.fields` and the form show the same text.
+- [ ] The sign-in routes have the per-IP `authLimiter` from AUTH-001 (`AUTH_RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`, key `req.ip` following `TRUST_PROXY`); exceeding it returns 429 `TOO_MANY_REQUESTS` with the shared body (supertest on the login route).
 - [ ] Security events are recorded for success, failure and each refusal, with school, IP and browser; never the password.
 - [ ] UI: the AD-LOG-01 Default, Field error, Error and Loading states match Figma; refusal messages use the Error alert (assumed in figma.md); access token and user kept only in the Redux auth slice; success opens Home.
 - [ ] Tests: shared schema tests exist (stage 4); service unit tests; supertest for every case above; RTL with MSW; Playwright for the happy path and one validation-message parity check.
