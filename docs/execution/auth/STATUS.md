@@ -10,6 +10,7 @@ Last updated: 2026-12-01
 
 ## Next actions
 
+- Validation switched from Zod to Joi on 2026-12-01 (DEC-005), before any auth schema existed: stage 4 writes Joi schemas with the shared `Joi`, `VALIDATION_OPTIONS` and `validateWith` (see "Planned validation rules" in db.md for the Zod-to-Joi reading of the planned rules).
 - Stage 4 (Contract, SETUP.md step 5): `/shared-validation auth` with the integration-owner agent. Must also: move the auth constants (event types, statuses, purposes, revoke reasons) from the model files to `shared/`; add every `L.*` limit from db.md with the same numbers as the migrations; change `signRefreshToken` to take the session expiry (12 h / 30 days) and put `schoolId` in the access token; add `AUTH_LOCK_THRESHOLD`, `AUTH_LOCK_MINUTES`, `TWO_STEP_CODE_SECRET` to the env schema.
 - Services must follow "Rules for services" in db.md (the school comes from the host; token lookups check the school; the inviter may create accounts), with tests. Map the trigger errors (`trg_*`) like the constraint names. Also apply "Notes for stage 4" in db.md (SMS stub outside production, email rule order).
 

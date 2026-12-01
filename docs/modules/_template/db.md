@@ -13,7 +13,7 @@ erDiagram
 
 ### [table_name]
 
-| Column | Type         | Null | Default | Constraint | Zod rule (shared) | Notes |
+| Column | Type         | Null | Default | Constraint | Joi rule (shared) | Notes |
 | ------ | ------------ | ---- | ------- | ---------- | ----------------- | ----- |
 | id     | INT UNSIGNED | no   | auto    | PK         | –                 |       |
 

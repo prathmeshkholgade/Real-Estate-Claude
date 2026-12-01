@@ -1,17 +1,23 @@
-import { z } from 'zod';
 import { paginationQuerySchema, idParamSchema } from '../common.schema.js';
 import { commonMessages as m } from '../../messages/common.messages.js';
 import { LIMITS } from '../../limits.js';
+import { Joi, VALIDATION_OPTIONS, joiErrorToFields, validateWith } from '../../validation/joi.js';
 
+// The field errors exactly as the API (error.fields) and the form receive them.
 const fieldErrors = (schema, input) => {
-  const r = schema.safeParse(input);
-  expect(r.success).toBe(false);
-  return z.flattenError(r.error).fieldErrors;
+  const result = validateWith(schema, input);
+  expect(result.fields).toBeDefined();
+  return result.fields;
+};
+const valueOf = (schema, input) => {
+  const result = validateWith(schema, input);
+  expect(result.fields).toBeUndefined();
+  return result.value;
 };
 
 describe('paginationQuerySchema', () => {
   test('applies defaults when empty', () => {
-    expect(paginationQuerySchema.parse({})).toEqual({
+    expect(valueOf(paginationQuerySchema, {})).toEqual({
       page: LIMITS.pagination.defaultPage,
       pageSize: LIMITS.pagination.defaultPageSize,
     });
@@ -19,7 +25,10 @@ describe('paginationQuerySchema', () => {
 
   test('coerces query-string numbers and accepts the max page size', () => {
     expect(
-      paginationQuerySchema.parse({ page: '3', pageSize: String(LIMITS.pagination.maxPageSize) }),
+      valueOf(paginationQuerySchema, {
+        page: '3',
+        pageSize: String(LIMITS.pagination.maxPageSize),
+      }),
     ).toEqual({
       page: 3,
       pageSize: LIMITS.pagination.maxPageSize,
@@ -36,26 +45,67 @@ describe('paginationQuerySchema', () => {
     ['pageSize', '0', m.pageSize.min],
     ['pageSize', String(LIMITS.pagination.maxPageSize + 1), m.pageSize.max],
   ])('rejects %s=%p with "%s"', (field, value, message) => {
-    expect(fieldErrors(paginationQuerySchema, { [field]: value })[field]).toEqual([message]);
+    expect(fieldErrors(paginationQuerySchema, { [field]: value })).toEqual({ [field]: [message] });
   });
 
   test('pageSize max message matches the limit', () => {
     expect(m.pageSize.max).toContain(String(LIMITS.pagination.maxPageSize));
   });
 
-  test('rejects unknown keys', () => {
-    const r = paginationQuerySchema.safeParse({ foo: '1' });
-    expect(r.success).toBe(false);
-    expect(r.error.issues[0].code).toBe('unrecognized_keys');
+  test('reports every failing field at once (abortEarly: false)', () => {
+    expect(fieldErrors(paginationQuerySchema, { page: '0', pageSize: '101' })).toEqual({
+      page: [m.page.min],
+      pageSize: [m.pageSize.max],
+    });
+  });
+
+  test('rejects unknown keys with the unknownField message', () => {
+    expect(fieldErrors(paginationQuerySchema, { foo: '1', bar: '2' })).toEqual({
+      foo: [m.unknownField],
+      bar: [m.unknownField],
+    });
   });
 });
 
 describe('idParamSchema', () => {
   test('coerces a positive integer', () => {
-    expect(idParamSchema.parse({ id: '42' })).toEqual({ id: 42 });
+    expect(valueOf(idParamSchema, { id: '42' })).toEqual({ id: 42 });
   });
 
   test.each([['abc'], ['0'], ['-3'], ['1.5']])('rejects id=%p with the id message', (value) => {
-    expect(fieldErrors(idParamSchema, { id: value }).id).toEqual([m.id.invalid]);
+    expect(fieldErrors(idParamSchema, { id: value })).toEqual({ id: [m.id.invalid] });
+  });
+
+  test('a missing id gets the id message', () => {
+    expect(fieldErrors(idParamSchema, {})).toEqual({ id: [m.id.invalid] });
+  });
+});
+
+describe('shared Joi helpers', () => {
+  test('VALIDATION_OPTIONS report every error and refuse unknown keys', () => {
+    expect(VALIDATION_OPTIONS).toMatchObject({
+      abortEarly: false,
+      convert: true,
+      allowUnknown: false,
+      stripUnknown: false,
+    });
+    expect(Object.isFrozen(VALIDATION_OPTIONS)).toBe(true);
+  });
+
+  test('joiErrorToFields uses dotted paths for nested fields and lists each message once', () => {
+    const schema = Joi.object({
+      address: Joi.object({ city: Joi.string().required().messages({ 'any.required': 'City!' }) }),
+    });
+    const { error } = schema.validate({ address: {}, extra: 1 }, VALIDATION_OPTIONS);
+    expect(joiErrorToFields(error)).toEqual({
+      'address.city': ['City!'],
+      extra: [m.unknownField],
+    });
+  });
+
+  test('validateWith returns the converted value when valid', () => {
+    expect(validateWith(paginationQuerySchema, { page: '2' })).toEqual({
+      value: { page: 2, pageSize: LIMITS.pagination.defaultPageSize },
+    });
   });
 });

@@ -1,7 +1,6 @@
 import request from 'supertest';
 import { Router } from 'express';
-import { z } from 'zod';
-import { ERROR_CODES, commonMessages, paginationQuerySchema } from '@real-estate/shared';
+import { ERROR_CODES, Joi, commonMessages, paginationQuerySchema } from '@real-estate/shared';
 import { createApp } from '../app.js';
 import { sequelize } from '../models/index.js';
 import { validate } from '../middlewares/validate.js';
@@ -15,7 +14,7 @@ testRoutes.get('/__test/items', validate({ query: paginationQuerySchema }), (req
 );
 testRoutes.post(
   '/__test/items',
-  validate({ body: z.strictObject({ page: paginationQuerySchema.shape.page }) }),
+  validate({ body: Joi.object({ page: paginationQuerySchema.extract('page') }) }),
   (req, res) => res.status(201).json({ success: true, data: req.validated.body }),
 );
 testRoutes.get('/__test/admin', authenticate, authorize('admin'), (req, res) =>

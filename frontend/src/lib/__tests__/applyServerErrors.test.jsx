@@ -3,8 +3,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { commonMessages, paginationQuerySchema } from '@real-estate/shared';
+import { joiResolver } from '@hookform/resolvers/joi';
+import { VALIDATION_OPTIONS, commonMessages, paginationQuerySchema } from '@real-estate/shared';
 import { applyServerErrors } from '../applyServerErrors.js';
 
 // The API's 422 response for pageSize=101, as RTK Query returns it.
@@ -28,7 +28,7 @@ function TestForm({ submitError }) {
     setError,
     formState: { errors },
   } = useForm({
-    resolver: zodResolver(paginationQuerySchema),
+    resolver: joiResolver(paginationQuerySchema, VALIDATION_OPTIONS),
     defaultValues: { page: '1', pageSize: '20' },
   });
   const onSubmit = () => setFormError(applyServerErrors(submitError, setError));

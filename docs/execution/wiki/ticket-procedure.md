@@ -12,7 +12,7 @@ Every implementing agent follows this for exactly one ticket.
 - Work only on the branch and in the folder you were given. Never read `backend/.env`.
 - Backend tests use fakes for outside services and a database whose name ends in `_test`. Never send real email or call real third-party services.
 - Every endpoint: `validate()` with the shared schemas, the error contract in `.claude/rules/validation.md`, and parity tests asserting the exact shared message constants in `error.fields` (import the constants, never retype strings).
-- No Zod schema or user-facing message inside `backend/` or `frontend/`. Add missing ones to `shared/` with tests.
+- No Joi schema or user-facing message inside `backend/` or `frontend/`. Add missing ones to `shared/` with tests.
 - If the ticket would change a table that already exists, add a dependency that was not agreed, or run a destructive DB command, or if a business rule is missing or two docs conflict: stop, add a question file in `docs/execution/<module>/questions/`, and report back without committing.
 - If a test still fails after 3 serious attempts, use `.claude/skills/diagnosing-bugs/SKILL.md`; if still failing, stop and report.
 

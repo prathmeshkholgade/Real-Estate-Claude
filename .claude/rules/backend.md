@@ -12,7 +12,7 @@ backend/src/models/        # Sequelize models (one file per table, `define<Model
 backend/src/migrations/    # sequelize-cli migrations, CommonJS `.cjs` (package is ESM)
 backend/src/seeders/       # sequelize-cli seeders, `.cjs`, synthetic data only
 backend/src/middlewares/   # validate, authenticate/authorize, errorHandler, notFound, rateLimiter
-backend/src/config/        # env.js (Zod-validated env), database.cjs (shared by app and sequelize-cli)
+backend/src/config/        # env.js (Joi-validated env), database.cjs (shared by app and sequelize-cli)
 backend/src/utils/         # AppError, jwt (sign/verify/hashToken), password (bcryptjs), cookies, response, logger
 backend/src/routes/index.js  # mounts module routers under /api
 backend/src/app.js         # createApp(): builds the app (no listen), used by tests
@@ -31,6 +31,6 @@ backend/src/server.js      # connects DB, listens, graceful shutdown
 - Success response shape: `{ "success": true, "data": ..., "meta"?: { page, pageSize, total } }`.
 - Use Sequelize transactions for multi-row writes. Use parameterized queries only; no string-built SQL.
 - Security baseline: `helmet`, CORS allow-list from env, rate limiting on auth routes, body-size limit, password hashing (argon2 or bcrypt), authorization checked in the service or route layer, never only on the client.
-- Config: read env once in `config/`, validate it with Zod, and fail fast on startup. Document variable names in `docs/ARCHITECTURE.md` and keep values in `backend/.env` (never committed); `backend/env.example` lists the names.
+- Config: read env once in `config/`, validate it with the shared Joi, and fail fast on startup. Document variable names in `docs/ARCHITECTURE.md` and keep values in `backend/.env` (never committed); `backend/env.example` lists the names.
 - Logging: structured logger (for example `pino`); never log passwords, tokens or full personal data.
 - Pagination: `page`/`pageSize` query params validated in shared schemas, with a max page size.

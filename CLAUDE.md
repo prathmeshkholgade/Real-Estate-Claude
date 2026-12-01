@@ -13,16 +13,16 @@ School management platform: many schools, each on its own subdomain and branding
 
 ## Stack (confirmed for this project, 2026-11-30, DEC-001)
 
-Confirmed by the developer on 2026-11-30 with no changes from the default (see `docs/DECISIONS.md` DEC-001). Do not ask about the stack again; change it only if the user explicitly asks. Whatever the stack, the validation-parity and test-case rules below always apply.
+Confirmed by the developer on 2026-11-30 with no changes from the default (see `docs/DECISIONS.md` DEC-001); validation changed from Zod to Joi on 2026-12-01 (DEC-005). Do not ask about the stack again; change it only if the user explicitly asks. Whatever the stack, the validation-parity and test-case rules below always apply.
 
 - Backend libraries: express (5), sequelize, mysql2, sequelize-cli, jsonwebtoken, bcryptjs, cookie-parser, cors, helmet, express-rate-limit, multer (file uploads), pino + pino-http, dotenv. Tests: jest, supertest, cross-env.
 - Frontend libraries: react, react-dom, vite, @vitejs/plugin-react, @reduxjs/toolkit, react-redux, react-router, react-hook-form, @hookform/resolvers. Tests: jest, jest-environment-jsdom, babel-jest, @testing-library/react, @testing-library/user-event, @testing-library/jest-dom, msw.
-- Shared: zod. E2E: @playwright/test. Root tooling: eslint, prettier, concurrently.
+- Shared: joi (DEC-005, replaces zod). E2E: @playwright/test. Root tooling: eslint, prettier, concurrently.
 
 - Language: JavaScript (ESM) everywhere, no TypeScript. npm workspaces: `shared/`, `backend/`, `frontend/`, `e2e/`.
 - Backend: Node.js + Express 5, Sequelize + MySQL, JWT access token (Bearer header) + refresh token (httpOnly cookie, rotated, stored hashed)
 - Frontend: React + Vite, Redux Toolkit + RTK Query (auto-refresh on 401), React Router, react-hook-form
-- Validation: Zod. Schemas and error messages live once in `shared/` (`@real-estate/shared`) and are imported by both apps.
+- Validation: Joi (DEC-005). Schemas, error messages, the `Joi` instance and the shared validation options live once in `shared/` (`@real-estate/shared`) and are imported by both apps; forms use `joiResolver` from `@hookform/resolvers`.
 - Database: MySQL **8.0.16+ required (target 8.4 LTS; no 5.7 or MariaDB)**, checked at startup, via Sequelize; migrations and seeders are `.cjs` files in `backend/src/migrations` / `backend/src/seeders`
 - Tests: Jest (shared, backend with supertest, frontend with React Testing Library + MSW), Playwright (`e2e/`)
 - UI source of truth: Figma, read through the Figma MCP, one module at a time
@@ -50,7 +50,7 @@ Run `/new-module <name>`. It drives each step in order and stops for approval be
 
 1. Align: `/grill-with-docs`, then write the module spec in `docs/modules/<module>/README.md`
 2. Database: `/db-design`, then `/db-design-review`
-3. Contract: `/shared-validation` (Zod schemas + messages) and the API contract
+3. Contract: `/shared-validation` (Joi schemas + messages) and the API contract
 4. Tickets: `/to-tickets` (and `/to-spec` if it needs a published spec)
 5. Backend: `/express-module`, test-first through `/tdd` and `/jest-testing`
 6. Frontend: `/figma-to-module` for each page listed in `docs/modules/<module>/figma.md`
@@ -59,7 +59,7 @@ Run `/new-module <name>`. It drives each step in order and stops for approval be
 
 ## Non-negotiables
 
-- One source of truth for validation: never write a Zod schema or user-facing validation message inside `backend/` or `frontend/`; import it from `shared/`. See `.claude/rules/validation.md`.
+- One source of truth for validation: never write a Joi schema or user-facing validation message inside `backend/` or `frontend/`; import it from `shared/`. See `.claude/rules/validation.md`.
 - Every field gets explicit validation (type, required/optional, length, format, range), and every rule has a message from `shared/`.
 - Database changes go through migrations only. Never use `sequelize.sync({ force/alter })` outside throwaway tests.
 - UI must match Figma exactly: use Figma variables/tokens and downloaded assets, and verify with a screenshot comparison.

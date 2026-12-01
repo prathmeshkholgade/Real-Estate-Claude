@@ -12,7 +12,7 @@ Confirmed 2026-11-30, see `DECISIONS.md` DEC-001 and the Stack section of `CLAUD
 - Backend: Express 5, Sequelize 6 + mysql2, sequelize-cli, MySQL 8.0.16+ (checked at startup)
 - Auth: JWT access token (Bearer) + refresh token (httpOnly cookie `refresh_token`, path `/api/auth`, rotated, stored as a SHA-256 hash)
 - Frontend: React 19 + Vite, Redux Toolkit + RTK Query, React Router, react-hook-form, plain CSS with Figma tokens
-- Validation: Zod 4 in `@real-estate/shared`, used by both apps
+- Validation: Joi 18 in `@real-estate/shared` (DEC-005), used by both apps: schemas, messages, the one `Joi` instance, `VALIDATION_OPTIONS`, `joiErrorToFields` / `validateWith`
 - Tests: Jest 30 (shared, backend with supertest, frontend with React Testing Library + MSW), Playwright (e2e)
 
 ## Repository layout
@@ -23,11 +23,12 @@ shared/                 @real-estate/shared
   src/limits.js         numeric limits (shared with migrations)
   src/messages/         user-facing messages (common.messages.js, <module>.messages.js)
   src/errors/codes.js   ERROR_CODES: code, HTTP status, default message
-  src/schemas/          Zod schemas (common.schema.js: pagination, :id params)
+  src/schemas/          Joi schemas (common.schema.js: pagination, :id params)
+  src/validation/       joi.js: the Joi instance, VALIDATION_OPTIONS, joiErrorToFields, validateWith
 backend/                @real-estate/backend (layout: .claude/rules/backend.md)
   .sequelizerc          sequelize-cli paths
   env.example           every env var name, no values
-  src/config/           loadEnv.cjs, env.js (Zod-validated), database.cjs (app + CLI)
+  src/config/           loadEnv.cjs, env.js (Joi-validated), database.cjs (app + CLI)
   src/middlewares/      validate, errorHandler, notFound, authenticate/authorize, rateLimiter, upload
   src/utils/            AppError, jwt, password, cookies, response, logger
   src/models/index.js   Sequelize instance, model registry, MySQL version check

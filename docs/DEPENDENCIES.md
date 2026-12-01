@@ -37,7 +37,7 @@ Versions installed on 2026-11-30 (ranges in each `package.json`, exact versions 
 
 | Package | Version | Why |
 | ------- | ------- | --- |
-| zod | 4.6.7 | Schemas and validation used by backend and frontend |
+| joi | 18.3.2 | Schemas and validation used by backend and frontend (DEC-005); re-exported as the one `Joi` instance of the project |
 | jest, cross-env (dev) | 30.5.2, 10.1.0 | Schema tests (native ESM) |
 
 ### backend
@@ -48,7 +48,6 @@ Versions installed on 2026-11-30 (ranges in each `package.json`, exact versions 
 | sequelize | 6.37.8 | ORM for MySQL |
 | mysql2 | 3.26.0 | MySQL driver for Sequelize; also creates the test DB in Jest setup |
 | sequelize-cli (dev) | 6.6.5 | Migrations and seeders |
-| zod | 4.6.7 | Env validation (and shared schemas) |
 | jsonwebtoken | 9.0.3 | Sign and verify access and refresh tokens |
 | bcryptjs | 3.0.3 | Password hashing (pure JS, no native build on Windows) |
 | cookie-parser | 1.4.7 | Read the refresh token cookie |
@@ -71,8 +70,7 @@ Versions installed on 2026-11-30 (ranges in each `package.json`, exact versions 
 | react-redux | 9.3.1 | React bindings for Redux |
 | react-router | 8.5.3 | Routing |
 | react-hook-form | 7.92.0 | Forms |
-| @hookform/resolvers | 7.0.10 | `zodResolver` to use the shared schemas in forms |
-| zod | 4.6.7 | Shared schemas |
+| @hookform/resolvers | 7.0.10 | `joiResolver` to use the shared Joi schemas in forms |
 | vite, @vitejs/plugin-react (dev) | 8.4.0, 6.3.0 | Dev server with `/api` proxy, and build |
 | jest, babel-jest, @babel/core, @babel/preset-env, @babel/preset-react (dev) | 30.5.2, 30.5.2, 8.1.4, 8.1.4, 8.0.1 | Component tests; Babel only compiles JSX (native ESM) |
 | jest-environment-jsdom (dev) | 30.5.2 | Browser-like DOM for tests |

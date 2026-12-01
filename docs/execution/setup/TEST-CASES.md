@@ -6,13 +6,13 @@ Totals: shared 17, backend 16, frontend 12 (Jest), e2e 3 (Playwright). `npm run 
 
 | ID | Ticket | What is tested | Type | How it was tested (steps / input) | Expected result | Test file | Result (date) |
 | -- | ------ | -------------- | ---- | --------------------------------- | --------------- | --------- | ------------- |
-| SETUP-TC-001 | setup | Pagination defaults | unit | `paginationQuerySchema.parse({})` | `{ page: 1, pageSize: 20 }` | `shared/src/schemas/__tests__/common.schema.test.js` | pass (2026-11-30) |
-| SETUP-TC-002 | setup | Query strings are coerced; max page size accepted | unit | `{ page: '3', pageSize: '100' }` | `{ page: 3, pageSize: 100 }` | same | pass (2026-11-30) |
-| SETUP-TC-003 | setup | Each pagination rule fails with its exact message (8 cases) | unit | page `abc`, `1.5` → `page.invalid`; page `0`, `-1` → `page.min`; pageSize `abc`, `2.5` → `pageSize.invalid`; `0` → `pageSize.min`; `101` → `pageSize.max` | `fieldErrors[field]` equals `[message]` from `commonMessages` | same | pass (2026-11-30) |
-| SETUP-TC-004 | setup | pageSize max message matches `LIMITS` | unit | compare message text with `LIMITS.pagination.maxPageSize` | message contains `100` | same | pass (2026-11-30) |
-| SETUP-TC-005 | setup | Unknown query keys rejected | unit | `{ foo: '1' }` | issue code `unrecognized_keys` | same | pass (2026-11-30) |
-| SETUP-TC-006 | setup | `:id` param coerced | unit | `{ id: '42' }` | `{ id: 42 }` | same | pass (2026-11-30) |
-| SETUP-TC-007 | setup | Invalid `:id` rejected (4 cases) | unit | `abc`, `0`, `-3`, `1.5` | `fieldErrors.id` equals `[id.invalid]` | same | pass (2026-11-30) |
+| SETUP-TC-001 | setup | Pagination defaults | unit | `validateWith(paginationQuerySchema, {})` | `{ page: 1, pageSize: 20 }` | `shared/src/schemas/__tests__/common.schema.test.js` | pass (2026-11-30; Joi, 2026-12-01) |
+| SETUP-TC-002 | setup | Query strings are coerced; max page size accepted | unit | `{ page: '3', pageSize: '100' }` | `{ page: 3, pageSize: 100 }` | same | pass (2026-11-30; Joi, 2026-12-01) |
+| SETUP-TC-003 | setup | Each pagination rule fails with its exact message (8 cases) | unit | page `abc`, `1.5` → `page.invalid`; page `0`, `-1` → `page.min`; pageSize `abc`, `2.5` → `pageSize.invalid`; `0` → `pageSize.min`; `101` → `pageSize.max` | `fieldErrors[field]` equals `[message]` from `commonMessages` | same | pass (2026-11-30; Joi, 2026-12-01) |
+| SETUP-TC-004 | setup | pageSize max message matches `LIMITS` | unit | compare message text with `LIMITS.pagination.maxPageSize` | message contains `100` | same | pass (2026-11-30; Joi, 2026-12-01) |
+| SETUP-TC-005 | setup | Unknown query keys rejected, each with the shared message | unit | `{ foo: '1', bar: '2' }` | `{ foo: [unknownField], bar: [unknownField] }` | same | pass (2026-11-30; Joi, 2026-12-01) |
+| SETUP-TC-006 | setup | `:id` param coerced | unit | `{ id: '42' }` | `{ id: 42 }` | same | pass (2026-11-30; Joi, 2026-12-01) |
+| SETUP-TC-007 | setup | Invalid `:id` rejected (4 cases) | unit | `abc`, `0`, `-3`, `1.5` | `fields.id` equals `[id.invalid]` | same | pass (2026-11-30; Joi, 2026-12-01) |
 | SETUP-TC-008 | setup | Health check with DB up | integration | `GET /api/health` (supertest, `real_estate_test`) | 200 `{ success: true, data: { status: 'ok', database: 'up' } }` | `backend/src/__tests__/app.routes.test.js` | pass (2026-11-30) |
 | SETUP-TC-009 | setup | Security headers | integration | `GET /api/health` | `x-content-type-options: nosniff`, no `x-powered-by` | same | pass (2026-11-30) |
 | SETUP-TC-010 | setup | 404 shape | integration | `GET /api/does-not-exist` | 404 `{ success: false, error: { code: 'NOT_FOUND', message: routeNotFound } }` | same | pass (2026-11-30) |
@@ -33,7 +33,7 @@ Totals: shared 17, backend 16, frontend 12 (Jest), e2e 3 (Playwright). `npm run 
 | SETUP-TC-025 | setup | NotFound route with shared message | unit | render `/no/such/page` | heading "Page not found" and `routeNotFound` text | same | pass (2026-11-30) |
 | SETUP-TC-026 | setup | NotFound links home | unit | click "Go to the home page" | Home heading | same | pass (2026-11-30) |
 | SETUP-TC-027 | setup | applyServerErrors puts the API field error on the right field | unit | submit a form; API error `fields: { pageSize: [pageSize.max] }` | message under Page size (linked by `aria-describedby`), Page has none, alert shows `invalidInput` | `frontend/src/lib/__tests__/applyServerErrors.test.jsx` | pass (2026-11-30) |
-| SETUP-TC-028 | setup | Client validation shows the same message as the API | unit | type `101` in Page size, submit (zodResolver + shared schema) | `pageSize.max` on screen, no alert | same | pass (2026-11-30) |
+| SETUP-TC-028 | setup | Client validation shows the same message as the API | unit | type `101` in Page size, submit (zodResolver + shared schema; since DEC-005: joiResolver + the shared Joi schema and VALIDATION_OPTIONS, re-run 2026-12-01) | `pageSize.max` on screen, no alert | same | pass (2026-11-30) |
 | SETUP-TC-029 | setup | Network error message | unit | `{ status: 'FETCH_ERROR' }` | returns `networkError`, no `setError` | same | pass (2026-11-30) |
 | SETUP-TC-030 | setup | Unknown error shape | unit | `{ status: 500 }` | returns `internalError` | same | pass (2026-11-30) |
 | SETUP-TC-031 | setup | Bearer header, one shared refresh for parallel 401s, retry | unit | stale token; two parallel queries get 401; MSW refresh returns `fresh` | both succeed, refresh called once, store has new token and user | `frontend/src/services/api/__tests__/baseApi.test.js` | pass (2026-11-30) |
@@ -45,6 +45,11 @@ Totals: shared 17, backend 16, frontend 12 (Jest), e2e 3 (Playwright). `npm run 
 | SETUP-TC-037 | setup | NotFound page in the browser | e2e | `/no-such-page` | heading and `routeNotFound` visible | same | pass (2026-11-30) |
 | SETUP-TC-038 | setup | API health, direct and through the Vite proxy | e2e | `GET :5100/api/health` and `GET :5174/api/health` | both 200 with database `up` (server start also passed the MySQL 8.0.16+ check) | same | pass (2026-11-30) |
 | SETUP-TC-039 | setup | Migrations tooling | manual | `npm run db:create -w backend`, `npm run db:migrate -w backend`; a temporary `.cjs` migration listed by `db:migrate:status` (not run, then deleted) | dev DB created; "No migrations were executed"; `.cjs` file listed as `down` | n/a | pass (2026-11-30) |
+| SETUP-TC-040 | DEC-005 | Every failing field is reported at once (abortEarly: false) | unit | `{ page: '0', pageSize: '101' }` | `{ page: [page.min], pageSize: [pageSize.max] }` | `shared/src/schemas/__tests__/common.schema.test.js` | pass (2026-12-01) |
+| SETUP-TC-041 | DEC-005 | A missing `:id` gets the id message | unit | `{}` | `{ id: [id.invalid] }` | `shared/src/schemas/__tests__/common.schema.test.js` | pass (2026-12-01) |
+| SETUP-TC-042 | DEC-005 | The shared VALIDATION_OPTIONS report every error and refuse unknown keys | unit | read `VALIDATION_OPTIONS` | `abortEarly: false`, `convert: true`, `allowUnknown: false`, `stripUnknown: false`; frozen | `shared/src/schemas/__tests__/common.schema.test.js` | pass (2026-12-01) |
+| SETUP-TC-043 | DEC-005 | `joiErrorToFields` uses dotted paths and the unknownField message | unit | nested schema with `address.city` required, input `{ address: {}, extra: 1 }` | `{ 'address.city': [custom message], extra: [unknownField] }` | `shared/src/schemas/__tests__/common.schema.test.js` | pass (2026-12-01) |
+| SETUP-TC-044 | DEC-005 | `validateWith` returns the converted value when valid | unit | `{ page: '2' }` | `{ value: { page: 2, pageSize: 20 } }` | `shared/src/schemas/__tests__/common.schema.test.js` | pass (2026-12-01) |
 
 ## Validation parity
 

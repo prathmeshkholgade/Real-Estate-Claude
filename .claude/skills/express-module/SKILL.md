@@ -1,12 +1,12 @@
 ---
 name: express-module
-description: Implement or extend a backend module in Express (routes, controller, service, Sequelize data access) using the shared Zod schemas, the standard error contract, and test-first Jest/supertest tests. Use when adding API endpoints, a new backend module, or CRUD for a resource.
+description: Implement or extend a backend module in Express (routes, controller, service, Sequelize data access) using the shared Joi schemas, the standard error contract, and test-first Jest/supertest tests. Use when adding API endpoints, a new backend module, or CRUD for a resource.
 argument-hint: "<module-name> [endpoint or ticket]"
 ---
 
 # Express module
 
-Rules: `.claude/rules/backend.md`, `.claude/rules/validation.md`, `.claude/rules/database.md`. Use context7 for up-to-date Express, Sequelize and Zod APIs when unsure.
+Rules: `.claude/rules/backend.md`, `.claude/rules/validation.md`, `.claude/rules/database.md`. Use context7 for up-to-date Express, Sequelize and Joi APIs when unsure.
 
 ## Prerequisites (stop and ask if missing)
 - Module spec with acceptance criteria: `docs/modules/<module>/README.md`

@@ -33,8 +33,7 @@
     "mysql2": "^3.26.0",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
-    "sequelize": "^6.37.8",
-    "zod": "^4.6.7"
+    "sequelize": "^6.37.8"
   },
   "devDependencies": {
     "cross-env": "^10.1.0",

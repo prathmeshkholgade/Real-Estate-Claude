@@ -1,23 +1,24 @@
-# Validation Rules (Zod, shared by backend and frontend)
+# Validation Rules (Joi, shared by backend and frontend)
 
 This is a fixed rule for every form and every API: apply it without asking. Every validation error message must be visible in all three places, with the exact same text: the backend API response (`error.fields`), the frontend form validation, and on screen in the UI under the field it belongs to.
 
 ## One source of truth
-- All Zod schemas live in `shared/src/schemas/<module>.schema.js`.
+- All Joi schemas live in `shared/src/schemas/<module>.schema.js`, built with the `Joi` exported by `@real-estate/shared` (never `import Joi from 'joi'` in `backend/` or `frontend/`: Joi refuses to combine schemas from two Joi copies).
+- Every schema is validated with the shared `VALIDATION_OPTIONS` (`abortEarly: false`, `convert: true`, unknown keys refused, never stripped) and its errors are mapped by the shared `joiErrorToFields` / `validateWith`, in the API and in the form alike.
 - All user-facing validation messages live in `shared/src/messages/<module>.messages.js` (plus `common.messages.js` for generic ones).
 - `backend/` and `frontend/` import both from the `shared` workspace package. Never redefine a rule or retype a message string in either app.
-- A schema never contains an inline string literal as a message. Every message is a reference to a messages constant.
+- A schema never contains an inline string literal as a message. Every message is a reference to a messages constant, set with `.messages({ '<joi error code>': m.<key> })` for every error code the rule can produce, so Joi's default English text never reaches a user.
 
 ## Every field is validated explicitly
 For each field, decide and encode:
-- Type and coercion (for example `z.coerce.number()` for query strings and form inputs that arrive as strings)
-- Required vs optional vs nullable, and whether empty string counts as missing
-- Trimming and normalization (`.trim()`, `.toLowerCase()` for emails)
+- Type and conversion (for example `Joi.number()` converts query strings and form inputs that arrive as strings, because `convert: true`)
+- Required vs optional vs nullable (`.required()`, `.optional()`, `.allow(null)`), and whether empty string counts as missing (`string.empty`, or `.allow('')`)
+- Trimming and normalization (`.trim()`, `.lowercase()` for emails), before any format check
 - Length bounds (`min`/`max`). `max` must be less than or equal to the DB column length.
-- Format (`z.email()`, regex for phone, postcode, slug, and so on), enums via `z.enum([...])` matching the DB ENUM
+- Format (`.email({ tlds: false })`, `.pattern(regex)` for phone, postcode, slug, and so on), enums via `.valid(...values)` matching the DB ENUM
 - Numeric range, integer vs decimal, precision for money/area
-- Cross-field rules via `.refine`/`.superRefine` with an explicit `path` so the error lands on the right field
-- Unknown keys: request body schemas use `z.strictObject` so unexpected fields are rejected
+- Cross-field rules via `Joi.ref`, `.when` or `.custom` on the field the error belongs to, so the error path lands on the right field
+- Unknown keys: refused by the shared options (`allowUnknown: false`); never `.unknown(true)` on a request schema. The API reports each one with `commonMessages.unknownField`
 
 ## Error contract (backend responses)
 Validation failures return HTTP 422 with this exact shape:
@@ -36,7 +37,7 @@ Validation failures return HTTP 422 with this exact shape:
 - Unique-constraint failures from MySQL (for example a duplicate email) are mapped to a field error using the shared message, not the raw Sequelize text.
 
 ## Frontend usage
-- Forms use `react-hook-form` with `zodResolver(<sharedSchema>)`.
+- Forms use `react-hook-form` with `joiResolver(<sharedSchema>, VALIDATION_OPTIONS)` (`@hookform/resolvers/joi`; schema and options from `@real-estate/shared`).
 - Server `fields` errors are mapped back into the form with `setError`. The UI never rewrites the message.
 
 ## Parity checks (required for each schema)
