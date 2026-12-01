@@ -1,6 +1,6 @@
 import { DataTypes } from 'sequelize';
 
-// Table: password_reset_tokens (migration 20261130120011): emailed single-use links, either a
+// Table: password_reset_tokens (migration 20261130120000): emailed single-use links, either a
 // password reset or a new account's first-password invitation. Hash only. The generated column
 // pending_user_id (one live link per account) is not declared, so the model never writes it.
 export const PASSWORD_TOKEN_PURPOSES = ['reset', 'invitation'];

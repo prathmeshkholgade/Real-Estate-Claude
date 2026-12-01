@@ -1,6 +1,6 @@
 import { DataTypes } from 'sequelize';
 
-// Table: user_roles (migration 20261130120007). scope must equal both the account's scope and the
+// Table: user_roles (migration 20261130120000). scope must equal both the account's scope and the
 // role's scope (composite FKs, DEC-004): set it from the role when inserting. Insert/delete only.
 export const defineUserRole = (sequelize) => {
   const UserRole = sequelize.define(

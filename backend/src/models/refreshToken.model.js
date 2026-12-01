@@ -1,6 +1,6 @@
 import { DataTypes } from 'sequelize';
 
-// Table: refresh_tokens (migration 20261130120009). Stores hashToken(token) only, never the token.
+// Table: refresh_tokens (migration 20261130120000). Stores hashToken(token) only, never the token.
 export const defineRefreshToken = (sequelize) => {
   const RefreshToken = sequelize.define(
     'RefreshToken',

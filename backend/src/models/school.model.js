@@ -1,6 +1,6 @@
 import { DataTypes } from 'sequelize';
 
-// Table: schools (migration 20261130120001). Branding is public on purpose (AUTH-BR-30).
+// Table: schools (migration 20261130120000). Branding is public on purpose (AUTH-BR-30).
 export const defineSchool = (sequelize) => {
   const School = sequelize.define(
     'School',

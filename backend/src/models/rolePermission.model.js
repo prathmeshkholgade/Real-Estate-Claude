@@ -1,6 +1,6 @@
 import { DataTypes } from 'sequelize';
 
-// Table: role_permissions (migration 20261130120005). Insert/delete only: no updated_at.
+// Table: role_permissions (migration 20261130120000). Insert/delete only: no updated_at.
 export const defineRolePermission = (sequelize) => {
   const RolePermission = sequelize.define(
     'RolePermission',

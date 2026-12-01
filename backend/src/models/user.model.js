@@ -1,6 +1,6 @@
 import { DataTypes, QueryTypes } from 'sequelize';
 
-// Table: users (migration 20261130120006): every account (DEC-003). schoolId is NULL only for a
+// Table: users (migration 20261130120000): every account (DEC-003). schoolId is NULL only for a
 // super admin. The generated columns school_key and scope are not declared, so the model never
 // writes them. passwordHash is excluded from every query unless the "withPassword" scope is used.
 export const defineUser = (sequelize) => {

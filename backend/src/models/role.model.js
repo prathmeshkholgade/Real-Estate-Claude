@@ -1,6 +1,6 @@
 import { DataTypes } from 'sequelize';
 
-// Table: roles (migration 20261130120003). Global system roles, seeded (AUTH-BR-32).
+// Table: roles (migration 20261130120000). Global system roles, seeded (AUTH-BR-32).
 export const defineRole = (sequelize) => {
   const Role = sequelize.define(
     'Role',

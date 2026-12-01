@@ -1,6 +1,6 @@
 import { DataTypes } from 'sequelize';
 
-// Table: auth_events (migration 20261130120012): append-only security log (AUTH-BR-36). Never store
+// Table: auth_events (migration 20261130120000): append-only security log (AUTH-BR-36). Never store
 // passwords, codes, tokens, hashes or the identifier typed in a failed login. No updated_at.
 export const AUTH_EVENT_TYPES = [
   'login_succeeded',

@@ -1,6 +1,6 @@
 import { DataTypes } from 'sequelize';
 
-// Table: academic_sessions (migration 20261130120002). The generated column current_school_id
+// Table: academic_sessions (migration 20261130120000). The generated column current_school_id
 // (one current session per school) is not declared, so the model never writes it.
 export const defineAcademicSession = (sequelize) => {
   const AcademicSession = sequelize.define(

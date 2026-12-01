@@ -1,6 +1,6 @@
 import { DataTypes } from 'sequelize';
 
-// Table: sign_in_sessions (migration 20261130120008): one login on one device. expiresAt is the
+// Table: sign_in_sessions (migration 20261130120000): one login on one device. expiresAt is the
 // absolute end (12 h, or 30 days with "Keep me logged in") and is never extended.
 export const SIGN_IN_SESSION_REVOKE_REASONS = [
   'logout',

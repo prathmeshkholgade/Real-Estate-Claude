@@ -1,4 +1,4 @@
-// Integration tests of the auth schema itself (migrations 20261130120001..12) against the *_test
+// Integration tests of the auth schema itself (migration 20261130120000-create-auth-schema.cjs) against the *_test
 // database, which Jest's globalSetup migrates. Every test runs in a transaction that is rolled
 // back, so nothing is left behind. Test cases: docs/execution/auth/TEST-CASES.md (AUTH-TC-001..).
 import { createRequire } from 'node:module';

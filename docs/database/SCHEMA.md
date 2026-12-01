@@ -2,7 +2,7 @@
 
 Maintained by `/db-design`. Table details live in each `docs/modules/<module>/db.md`. Rules: `.claude/rules/database.md`.
 
-> **Status:** auth tables **approved and implemented** (2026-11-30, migrations `backend/src/migrations/20261130120001..12`, DEC-004). Auth tables are specified in [`docs/modules/auth/db.md`](../modules/auth/db.md). Students, parents and classes tables are **planned**: only their main entities, keys and links are shown, so they connect cleanly to auth later. Their columns are designed in their own modules (`/db-design students`, `/db-design parents`).
+> **Status:** auth tables **approved and implemented** (2026-11-30, migration `backend/src/migrations/20261130120000-create-auth-schema.cjs`, DEC-004). Auth tables are specified in [`docs/modules/auth/db.md`](../modules/auth/db.md). Students, parents and classes tables are **planned**: only their main entities, keys and links are shown, so they connect cleanly to auth later. Their columns are designed in their own modules (`/db-design students`, `/db-design parents`).
 
 ## ERD
 
