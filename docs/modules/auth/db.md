@@ -46,7 +46,7 @@ No blockers from the db-architect; the qa-reviewer's admissions-officer finding 
 - The 3-per-hour limit counts `purpose = 'reset'` only. Ending every pending link: a new link, a completed reset, an accepted invitation, an email change, or disabling the account.
 - The refresh cookie is host-only (no `Domain` attribute), so one school's cookie is never sent to another school's subdomain.
 - The MySQL server's own time zone is SYSTEM; Sequelize sets `+00:00` per connection. Rows written by other clients (Workbench, CLI) must set UTC explicitly, or the server should run with `default-time-zone='+00:00'`.
-- Stage 4 moves `AUTH_EVENT_TYPES`, `LOGIN_CHALLENGE_STATUSES`, `PASSWORD_TOKEN_PURPOSES`, `PASSWORD_TOKEN_STATUSES` and `SIGN_IN_SESSION_REVOKE_REASONS` from the model files to `shared/`; the models then import them.
+- Done in stage 4 (2026-12-01): `AUTH_EVENT_TYPES`, `LOGIN_CHALLENGE_STATUSES`, `PASSWORD_TOKEN_PURPOSES`, `PASSWORD_TOKEN_STATUSES`, `SIGN_IN_SESSION_REVOKE_REASONS`, plus `SCHOOL_STATUSES`, `USER_STATUSES`, `ROLE_SCOPES`, the role codes and the permission codes, live in `shared/src/constants/auth.js`; the models import them (AUTH-TC-052 still proves model ENUM = DB ENUM). The `L.*` limits are `LIMITS.auth` in `shared/src/limits.js` (AUTH-TC-054 compares them with `information_schema`). No schema change.
 
 ## Developer decisions (2026-11-30)
 
@@ -639,7 +639,7 @@ Never stored anywhere: plain passwords, verification codes, refresh or reset tok
 - Migration order: `schools` → `academic_sessions` → `roles` → `permissions` → `role_permissions` → `users` → `user_roles` → `sign_in_sessions` → `refresh_tokens` → `login_challenges` → `password_reset_tokens` → `auth_events`. Roles and permissions seeders follow; a development seeder adds one synthetic school with a current session and one synthetic account per role.
 - Implemented as one migration (`20261130120000-create-auth-schema.cjs`): QueryInterface API for tables, indexes, foreign keys and CHECKs; `queryInterface.sequelize.query` only for the generated columns and the triggers. `down` drops the 9 triggers, then the 12 tables in reverse dependency order.
 - Sequelize models: declare the generated columns as read-only attributes (or leave them out) so inserts never write them.
-- `backend/src/utils/jwt.js` and `backend/env.example` (outside the schema, flagged for the build stage): `signRefreshToken` uses the fixed `JWT_REFRESH_EXPIRES_IN=7d`, but sessions last 12 h or 30 days, so it needs an `expiresAt` input; the access token needs `schoolId` for `req.user.schoolId` (AUTH-BR-35). New settings proposed: `AUTH_LOCK_THRESHOLD=5`, `AUTH_LOCK_MINUTES=5`, `TWO_STEP_CODE_SECRET`.
+- Done in stage 4: `signRefreshToken({ userId, expiresAt })` takes the session end (`signInSessionExpiresAt`), `JWT_REFRESH_EXPIRES_IN` is removed (DB-Q-12), the access token carries `schoolId`, `hashTwoStepCode` is the HMAC for `code_hash`, and the env schema has `AUTH_LOCK_THRESHOLD`, `AUTH_LOCK_MINUTES`, `TWO_STEP_CODE_SECRET` (plus `APP_BASE_DOMAIN`, `DEFAULT_SCHOOL_SLUG`).
 - Decisions to record in `docs/DECISIONS.md` once approved: `school_key` generated column for per-school uniqueness with a NULL school; global system roles now, `school_id` on roles later; `sign_in_sessions` + `refresh_tokens` split; scope-matching composite FK on `user_roles`; `ON UPDATE RESTRICT` everywhere.
 
 ## Assumptions and open questions

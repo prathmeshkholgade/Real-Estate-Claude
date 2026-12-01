@@ -123,22 +123,76 @@ Security log and limits
 
 ## Interfaces
 
-Draft endpoint list. The exact contract, schemas and messages are fixed in stage 4.
+API contract fixed in stage 4 (2026-12-01, pending developer approval). Schemas, messages, error codes and constants are exported by `@real-estate/shared`: schemas in `shared/src/schemas/auth.schema.js`, messages in `shared/src/messages/auth.messages.js`, codes in `shared/src/errors/codes.js`, constants (roles, permissions, ENUM lists, `AUTH_RULES`) in `shared/src/constants/auth.js`, lengths in `LIMITS.auth`.
 
-| Method | Path | Who | Purpose |
-| ------ | ---- | --- | ------- |
-| GET | `/api/schools/current/branding` | public | Branding and current academic session of the school found from the host |
-| POST | `/api/auth/login` | public | Email or staff ID + password + keepLoggedIn; returns tokens, or a two-step challenge for admin roles |
-| POST | `/api/auth/two-step/verify` | public (challenge) | Checks the 6-digit code; returns tokens |
-| POST | `/api/auth/two-step/resend` | public (challenge) | Sends a new code (30 s wait, max 5) |
-| POST | `/api/auth/refresh` | refresh cookie | Rotates the refresh token, returns a new access token |
-| POST | `/api/auth/logout` | refresh cookie | Ends this sign-in session |
-| GET | `/api/auth/me` | signed in | The account, school, roles and permissions |
-| POST | `/api/auth/password/forgot` | public | Sends a reset link (generic answer) |
-| POST | `/api/auth/password/reset` | public (reset token) | Sets the new password |
+### Common rules
 
-- Authorization contract for other modules: `authenticate` (sets `req.user = { id, schoolId, roles, permissions }`), `authorize(...roles)` and `requirePermission(...permissions)`. 401 `UNAUTHORIZED` and 403 `FORBIDDEN` use the shared error shape.
-- Errors: 422 `VALIDATION_ERROR` (field messages from `shared/`), 401 for wrong credentials and code, a locked error carrying the unlock time, 403 for disabled or not-staff, 429 for rate limits. Codes are added to `shared/src/errors/codes.js` in stage 4.
+- Every route is under `/api`. The school is resolved from the request host (DEC-002): `<slug>.<APP_BASE_DOMAIN>` is that school's portal, `admin.<APP_BASE_DOMAIN>` the platform portal, and a host without a subdomain uses `DEFAULT_SCHOOL_SLUG` in development and tests only. An unknown or inactive school answers 404 `SCHOOL_NOT_FOUND` on every public auth route (AUTH-BR-29, DB-Q-02). The school never comes from the body (bodies refuse unknown keys such as `schoolId`).
+- Bodies are validated by `validate({ body: <schema> })` with the shared `VALIDATION_OPTIONS`; a failure is 422 `VALIDATION_ERROR` with `error.fields` (shape below). The validated values are normalized: the identifier is trimmed and lower-cased (email) or upper-cased (staff ID), the code is trimmed, passwords are never trimmed. `toIdentifierLookup(identifier)` turns the identifier into the `{ email }` / `{ staffId }` argument of `User.findByIdentifier` (AUTH-BR-03).
+- Every route in the table except `GET /api/auth/me` and the branding route sits behind `authLimiter` (per IP, `AUTH_RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`, AUTH-BR-37): 429 `TOO_MANY_REQUESTS`.
+- Success: `{ "success": true, "data": ... }`. Error: `{ "success": false, "error": { "code", "message", "fields"?, "details"? } }`. `message` is the shared message, with `{placeholders}` already filled by the service (`formatMessage`); `details` holds raw, non-secret values the screen needs (for example the unlock time). `ERROR_CODES[code].message` is the fallback without placeholders.
+- Tokens: the access token is returned in `data.accessToken` (JWT HS256, `JWT_ACCESS_EXPIRES_IN`, payload `sub` = account id, `schoolId` (null for a super admin), `roles`). The refresh token is only the httpOnly cookie `refresh_token` (path `/api/auth`, `SameSite=Strict`, `Secure` when `COOKIE_SECURE`, host-only). It is persistent until the sign-in session's end with "Keep me logged in", otherwise a browser-session cookie; the session ends after 12 h or 30 days in any case (AUTH-BR-20, `signInSessionExpiresAt`, `signRefreshToken({ userId, expiresAt })`).
+- `Me` (the signed-in account, used by login, verify and `/me`): `{ id, fullName, email, staffId, mobileMasked, schoolId, roles: [roleCode], permissions: [permissionCode], school: { id, slug, name, shortName, timeZone } | null }`. Never a password hash, token or full mobile.
+
+### Endpoints
+
+| Method | Path | Auth | Request schema | Success (200 unless noted) | Errors |
+| ------ | ---- | ---- | -------------- | -------------------------- | ------ |
+| GET | `/api/schools/current/branding` | public | none (host) | `{ slug, name, shortName, logoUrl \| null, primaryColor, portalDescription \| null, accessNote \| null, currentSession: { name } \| null }` (nothing else, AUTH-BR-30/31) | 404 `SCHOOL_NOT_FOUND` |
+| POST | `/api/auth/login` | public | `loginSchema` `{ identifier, password, keepLoggedIn? }` | Staff without two-step: `{ status: 'signed_in', accessToken, user: Me }` + refresh cookie. Admin roles (AUTH-BR-12): `{ status: 'two_step_required', challengeToken, fullName, mobileMasked, codeExpiresAt, resendAvailableAt, triesLeft }`, no cookie | 422; 401 `INVALID_CREDENTIALS` `details: { threshold, lockMinutes }` (unknown identifier, wrong password, no password set yet, AUTH-BR-04/38); 423 `ACCOUNT_LOCKED` `details: { unlockAt, unlockTime, lockMinutes, threshold }`; 403 `ACCOUNT_DISABLED`, `NOT_STAFF` (message names the school's short name), `NO_MOBILE`, all only after the right password; 404; 429 |
+| POST | `/api/auth/two-step/verify` | challenge token | `twoStepVerifySchema` `{ challengeToken, code }` | `{ status: 'signed_in', accessToken, user: Me }` + refresh cookie (keepLoggedIn from the login) | 422; 401 `TWO_STEP_CODE_WRONG` `details: { triesLeft }`; 401 `TWO_STEP_CODE_EXPIRED` (resend still possible); 401 `TWO_STEP_ATTEMPTS_EXHAUSTED` (3rd wrong code, attempt ended); 401 `TWO_STEP_CHALLENGE_ENDED` (unknown, passed, superseded or 15-minute attempt expired; also a disabled account or one of another school); 404; 429 |
+| POST | `/api/auth/two-step/resend` | challenge token | `twoStepResendSchema` `{ challengeToken }` | `{ codeSentAt, codeExpiresAt, resendAvailableAt, resendsLeft, mobileMasked }` | 422; 429 `TWO_STEP_RESEND_TOO_EARLY` `details: { retryAfterSeconds }`; 429 `TWO_STEP_RESEND_LIMIT` (after 5); 401 `TWO_STEP_CHALLENGE_ENDED`; 404; 429 |
+| POST | `/api/auth/refresh` | refresh cookie | none | `{ accessToken, user: Me }` + rotated cookie (same session end) | 401 `SESSION_EXPIRED` (no or invalid cookie, expired or revoked session, reused token: the chain is revoked and `refresh_token_reused` recorded, account disabled or no staff role any more, AUTH-BR-21/23); the cookie is cleared; 429 |
+| POST | `/api/auth/logout` | refresh cookie | none | 204, cookie cleared; revokes only this sign-in session (AUTH-BR-22). Idempotent: no or unknown cookie is also 204 | 429 |
+| GET | `/api/auth/me` | `authenticate` | none | `Me` | 401 `UNAUTHORIZED` |
+| POST | `/api/auth/password/forgot` | public | `forgotPasswordSchema` `{ identifier }` | Always `{ message: authMessages.success.forgotPassword }` (AUTH-BR-24), also for an unknown account and for the 4th request in an hour (AUTH-BR-26) | 422; 404; 429 |
+| POST | `/api/auth/password/reset` | link token | `resetPasswordSchema` `{ token, password, confirmPassword }` | `{ message: authMessages.success.passwordReset }`; unlocks the account and revokes every sign-in session (AUTH-BR-27); no auto-login | 422 (`fields.password = [authMessages.password.sameAsCurrent]` when it equals the current password); 400 `LINK_INVALID` (unknown, used, superseded, expired, invitation token used here, other school); 404; 429 |
+| POST | `/api/auth/invitation/accept` | link token | `acceptInvitationSchema` `{ token, password, confirmPassword }` | `{ message: authMessages.success.passwordSet }`; sets the first password (AUTH-BR-38); no auto-login | 422; 400 `LINK_INVALID` (also a reset token used here); 404; 429 |
+
+The platform portal (`admin.<APP_BASE_DOMAIN>`) uses the same routes: lookups use `school_key = 0`, so only super admin accounts are found there and school accounts get `INVALID_CREDENTIALS`, and a super admin always gets `two_step_required` (BR-LOG-03). `NOT_STAFF` therefore only occurs on a school portal (parent or student accounts).
+
+### Error codes (all in `ERROR_CODES`, messages in `authMessages.errors`)
+
+| Code | Status | Message (shared) | details |
+| ---- | ------ | ---------------- | ------- |
+| `INVALID_CREDENTIALS` | 401 | `invalidCredentials` ("That email and password don't match") | `threshold`, `lockMinutes` (for the second line `alerts.invalidCredentials`) |
+| `ACCOUNT_LOCKED` | 423 | fallback `accountLocked`; sent filled: `alerts.lockedText` | `unlockAt` (ISO UTC), `unlockTime` (in the school's time zone, for example "10:45 AM"), `lockMinutes`, `threshold` |
+| `ACCOUNT_DISABLED` | 403 | `accountDisabled` | none |
+| `NOT_STAFF` | 403 | fallback `notStaffGeneric`; sent filled: `notStaff` with `{schoolShortName}` | none |
+| `NO_MOBILE` | 403 | `noMobile` | none |
+| `TWO_STEP_CODE_WRONG` | 401 | fallback `codeWrongGeneric`; sent filled: `codeWrong` `{n}` (or `codeWrongOne`) | `triesLeft` |
+| `TWO_STEP_CODE_EXPIRED` | 401 | `codeExpired` (second line `alerts.codeExpiredText`) | none |
+| `TWO_STEP_ATTEMPTS_EXHAUSTED` | 401 | `attemptsExhausted` | none |
+| `TWO_STEP_CHALLENGE_ENDED` | 401 | `challengeEnded` | none |
+| `TWO_STEP_RESEND_TOO_EARLY` | 429 | fallback `resendTooEarlyGeneric`; sent filled: `resendTooEarly` `{seconds}` | `retryAfterSeconds` |
+| `TWO_STEP_RESEND_LIMIT` | 429 | `resendLimit` | none |
+| `LINK_INVALID` | 400 | `linkInvalid` | none |
+| `SESSION_EXPIRED` | 401 | `sessionExpired` | none |
+| `SCHOOL_NOT_FOUND` | 404 | `schoolNotFound` | none |
+| `UNAUTHORIZED` / `FORBIDDEN` / `TOO_MANY_REQUESTS` / `VALIDATION_ERROR` | 401 / 403 / 429 / 422 | `commonMessages` | none |
+
+The frontend's refresh-on-401 (RTK Query) must only retry requests sent with an access token; the public auth routes above answer 401 for wrong credentials or codes, and `/api/auth/refresh` itself must never be retried.
+
+### Authorization contract for other modules
+
+- `authenticate` (`backend/src/middlewares/authenticate.js`): requires `Authorization: Bearer <access token>`, verifies it and sets `req.user = { id, schoolId, roles }` (`schoolId` null for a super admin). Stage 5 adds `req.user.permissions` (the permission codes of `req.user.roles`, read from `role_permissions`). Missing or invalid token: 401 `UNAUTHORIZED`.
+- `authorize(...roleCodes)`: after `authenticate`; passes when the account holds at least one of the roles (`ROLE_CODES.*`), with no roles any signed-in account passes. Otherwise 403 `FORBIDDEN`; without `req.user` 401.
+- `requirePermission(...permissionCodes)` (stage 5, same file): after `authenticate`; passes only when the account has **every** listed permission (`PERMISSIONS.*`). Otherwise 403 `FORBIDDEN`. Assumed: "every", so a route that needs two actions lists both.
+- School isolation (AUTH-BR-35): services filter school-owned data by `req.user.schoolId`, never by a value from the request. Teachers' "own classes" and parents' "own records" are service rules.
+- Role codes (`ROLE_CODES`, seeded): `super_admin` (platform, two-step), `principal` (staff, two-step), `school_admin` (staff, two-step), `office_staff`, `admissions_officer`, `accountant`, `teacher` (staff), `parent`, `student` (no web login). Lists: `STAFF_ROLE_CODES`, `TWO_STEP_ROLE_CODES`, `ALL_ROLE_CODES`.
+- Permission codes (`PERMISSIONS` / `PERMISSION_CODES`, seeded; matrix in [db.md](db.md) "Seed data"): `schools.view`, `schools.manage`, `users.view`, `users.create`, `users.edit`, `users.disable`, `users.assign_roles`, `roles.view`, `roles.manage`, `students.view`, `students.create`, `students.edit`, `students.import`, `students.manage_documents`, `students.allocate_class`, `students.promote`, `students.transfer`, `parents.view`, `parents.create`, `parents.edit`, `parents.unlink`, `parents.invite`.
+
+Exact error bodies:
+
+```json
+401 { "success": false, "error": { "code": "UNAUTHORIZED", "message": "Please log in to continue" } }
+403 { "success": false, "error": { "code": "FORBIDDEN", "message": "You do not have permission to do this" } }
+422 { "success": false, "error": { "code": "VALIDATION_ERROR", "message": "Please check the highlighted fields", "fields": { "identifier": ["Enter your email or staff ID"] } } }
+429 { "success": false, "error": { "code": "TOO_MANY_REQUESTS", "message": "Too many requests, please try again later" } }
+423 { "success": false, "error": { "code": "ACCOUNT_LOCKED", "message": "There were 5 wrong passwords in a row. Try again at 10:45 AM, or reset your password to unlock now.", "details": { "unlockAt": "2026-12-01T05:15:00.000Z", "unlockTime": "10:45 AM", "lockMinutes": 5, "threshold": 5 } } }
+```
+
+`authMessages.alerts` holds the Figma titles and second lines (for example `lockedTitle`, `invalidCredentials`), filled by the frontend from `details` and the shared settings.
 
 ## UI/design references
 
@@ -171,7 +225,7 @@ See [figma.md](figma.md): AD-LOG-01 Login (5 states) and AD-LOG-02 Two-step veri
 
 ## Tests and verification
 
-- shared: schema tests for login, verify code, resend, forgot and reset (every rule, exact message).
+- shared: schema tests for login, verify code, resend, forgot, reset and invitation (every rule, exact message), done in stage 4 (AUTH-TC-063..068).
 - backend: service unit tests (lockout clock, code expiry, resend timing, rotation and reuse) and supertest integration tests on the `_test` database for every endpoint and error.
 - frontend: RTL tests for AD-LOG-01 and AD-LOG-02 states with MSW.
 - e2e: Playwright journeys (staff login, admin two-step reading the code from a test-only hook, lockout, logout) and message parity.
@@ -185,4 +239,15 @@ See [figma.md](figma.md): AD-LOG-01 Login (5 states) and AD-LOG-02 Two-step veri
 - AUTH-Q-004 (open, design): the platform portal login for the super admin has no Figma frame. It blocks only its frontend.
 - Assumption: the messages for disabled, not-staff and missing-mobile accounts use the existing "Login error" box of AD-LOG-01 / Error.
 - Assumption: a two-step attempt expires 15 minutes after the password step (AUTH-BR-17).
+- Stage 4 assumptions (2026-12-01, to approve):
+  - The branding route stays `GET /api/schools/current/branding` as in this spec and db.md (the stage-4 brief called it `/api/auth/branding`; either works, the developer chooses).
+  - The first-password route is `POST /api/auth/invitation/accept` with `{ token, password, confirmPassword }`, the reset uses the same field names.
+  - `ACCOUNT_LOCKED` is HTTP 423; a wrong or expired code and an ended attempt are 401; resend limits are 429; an invalid or expired link is 400 `LINK_INVALID`; every refresh failure, reuse included, is 401 `SESSION_EXPIRED`.
+  - Validation messages without Figma copy: "Enter your email or staff ID" (like V-LOG-02), "Enter the 6-digit code", "The code must be 6 digits", the new-password and confirm messages, the no-mobile, attempts-exhausted, resend, link and session messages (marked "assumed" in `auth.messages.js`).
+  - A malformed identifier (not an email, not a staff-ID format) is a 422 field error, not `INVALID_CREDENTIALS` (it reveals only the format, not whether an account exists).
+  - Password "letter" means any Unicode letter, "number" means 0-9; 72 is also checked in UTF-8 bytes (bcrypt).
+  - A completed reset or accepted invitation does not sign the person in; they log in again.
+  - `requirePermission(...)` requires every listed permission; `req.user.permissions` is loaded from `role_permissions` by the auth middleware in stage 5, not carried in the token.
+  - Invitation link lifetime 72 hours (`AUTH_RULES.invitationLinkTtlHours`, from db.md) is a shared constant, not an env setting.
+  - New env `APP_BASE_DOMAIN` and `DEFAULT_SCHOOL_SLUG` (DEC-002 needs a default school in development).
 - Assumption: the Figma annotation for "Keep me logged in" ("tick to select; selected rows show the action bar") is a copy-paste error in the annotation; it is a plain checkbox.

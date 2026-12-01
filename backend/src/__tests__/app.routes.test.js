@@ -6,6 +6,7 @@ import { sequelize } from '../models/index.js';
 import { validate } from '../middlewares/validate.js';
 import { authenticate, authorize } from '../middlewares/authenticate.js';
 import { signAccessToken } from '../utils/jwt.js';
+import { AppError } from '../utils/AppError.js';
 
 // Test-only routes, so the error contract can be checked before any real module exists.
 const testRoutes = Router();
@@ -20,6 +21,9 @@ testRoutes.post(
 testRoutes.get('/__test/admin', authenticate, authorize('admin'), (req, res) =>
   res.json({ success: true, data: req.user }),
 );
+testRoutes.get('/__test/locked', () => {
+  throw new AppError('ACCOUNT_LOCKED', { details: { unlockAt: '2026-12-01T05:15:00.000Z' } });
+});
 testRoutes.get('/__test/boom', () => {
   throw new Error('secret internal detail');
 });
@@ -115,7 +119,28 @@ describe('authenticate + authorize', () => {
     const token = signAccessToken({ userId: 7, roles: ['admin'] });
     const res = await request(app).get('/api/__test/admin').set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ id: 7, roles: ['admin'] });
+    expect(res.body.data).toEqual({ id: 7, schoolId: null, roles: ['admin'] });
+  });
+
+  test('req.user carries the school from the token (AUTH-TC-060)', async () => {
+    const token = signAccessToken({ userId: 7, schoolId: 3, roles: ['admin'] });
+    const res = await request(app).get('/api/__test/admin').set('Authorization', `Bearer ${token}`);
+    expect(res.body.data).toEqual({ id: 7, schoolId: 3, roles: ['admin'] });
+  });
+});
+
+describe('auth error codes in the shared shape (AUTH-TC-061)', () => {
+  test('an AppError with details returns status, code, shared message and details', async () => {
+    const res = await request(app).get('/api/__test/locked');
+    expect(res.status).toBe(423);
+    expect(res.body).toEqual({
+      success: false,
+      error: {
+        code: 'ACCOUNT_LOCKED',
+        message: ERROR_CODES.ACCOUNT_LOCKED.message,
+        details: { unlockAt: '2026-12-01T05:15:00.000Z' },
+      },
+    });
   });
 });
 

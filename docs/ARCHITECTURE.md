@@ -82,7 +82,11 @@ Backend (`backend/.env`, names in `backend/env.example`, validated in `backend/s
 - `DB_NAME`: development database
 - `DB_NAME_TEST`: test database, must end with `_test` (used when `NODE_ENV=test`)
 - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`: at least 32 characters each, different
-- `JWT_ACCESS_EXPIRES_IN` (default 15m), `JWT_REFRESH_EXPIRES_IN` (default 7d)
+- `JWT_ACCESS_EXPIRES_IN` (default 15m). There is no refresh-token lifetime setting: a refresh token expires with its sign-in session (12 h, or 30 days with "Keep me logged in", AUTH-BR-20); `JWT_REFRESH_EXPIRES_IN` was removed on 2026-12-01 and is ignored if still present
+- `TWO_STEP_CODE_SECRET`: at least 32 characters, different from both JWT secrets; HMAC key of the two-step codes. Required outside tests (tests generate a random one per run when it is empty)
+- `AUTH_LOCK_THRESHOLD` (default 5), `AUTH_LOCK_MINUTES` (default 5): account lockout (AUTH-BR-08)
+- `APP_BASE_DOMAIN` (default `localhost`): `<slug>.<APP_BASE_DOMAIN>` is a school portal, `admin.<APP_BASE_DOMAIN>` the platform portal (DEC-002)
+- `DEFAULT_SCHOOL_SLUG` (optional, development and tests only, refused in production): the school used for a host without a subdomain
 - `COOKIE_SECURE`: true in production (HTTPS-only cookies)
 - `LOG_LEVEL`: pino level (forced to silent in tests)
 - `BODY_LIMIT`: JSON/form body size limit (default 100kb)

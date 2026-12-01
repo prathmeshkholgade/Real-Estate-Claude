@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { Joi } from '@real-estate/shared';
 import loadEnv from './loadEnv.cjs';
@@ -6,7 +7,7 @@ const positiveInt = (fallback) => Joi.number().integer().positive().default(fall
 
 // Every variable the backend reads. Messages here are for the developer's console only (never
 // sent to a user), and none of them prints a value.
-const schema = Joi.object({
+export const envSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'test', 'production').default('development'),
   PORT: positiveInt(5000),
   CORS_ORIGINS: Joi.string().default('http://localhost:5173'),
@@ -26,7 +27,24 @@ const schema = Joi.object({
     .invalid(Joi.ref('JWT_ACCESS_SECRET'))
     .messages({ 'any.invalid': 'JWT_REFRESH_SECRET must differ from JWT_ACCESS_SECRET' }),
   JWT_ACCESS_EXPIRES_IN: Joi.string().min(1).default('15m'),
-  JWT_REFRESH_EXPIRES_IN: Joi.string().min(1).default('7d'),
+  // HMAC key of the two-step codes (login_challenges.code_hash, AUTH-BR-14): a plain hash of a
+  // 6-digit code is reversed instantly. Required outside tests; see testFallbacks below.
+  TWO_STEP_CODE_SECRET: Joi.string()
+    .min(32)
+    .invalid(Joi.ref('JWT_ACCESS_SECRET'), Joi.ref('JWT_REFRESH_SECRET'))
+    .when('NODE_ENV', { is: 'test', then: Joi.optional(), otherwise: Joi.required() })
+    .messages({ 'any.invalid': 'TWO_STEP_CODE_SECRET must differ from both JWT secrets' }),
+  // Account lockout (AUTH-BR-08): wrong passwords in a row, and how long the lock lasts.
+  AUTH_LOCK_THRESHOLD: positiveInt(5),
+  AUTH_LOCK_MINUTES: positiveInt(5),
+  // School from the host (DEC-002): <slug>.<APP_BASE_DOMAIN> is a school portal and
+  // admin.<APP_BASE_DOMAIN> the platform portal. DEFAULT_SCHOOL_SLUG is used for a host without a
+  // subdomain (plain localhost) in development and tests only; never set it in production.
+  APP_BASE_DOMAIN: Joi.string().hostname().default('localhost'),
+  DEFAULT_SCHOOL_SLUG: Joi.string()
+    .pattern(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/)
+    .when('NODE_ENV', { is: 'production', then: Joi.forbidden() })
+    .messages({ 'any.unknown': 'DEFAULT_SCHOOL_SLUG must not be set in production' }),
   COOKIE_SECURE: Joi.boolean().default(false),
   LOG_LEVEL: Joi.string()
     .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent')
@@ -40,13 +58,17 @@ const schema = Joi.object({
 });
 
 // process.env holds many other variables: allow them, and keep only the ones declared above.
-const { value: parsed, error } = schema.validate(process.env, {
-  abortEarly: false,
-  convert: true,
-  allowUnknown: true,
-  stripUnknown: true,
-  errors: { wrap: { label: false } },
-});
+// Exported for the env tests (utils/__tests__/env.test.js).
+export const validateEnv = (source) =>
+  envSchema.validate(source, {
+    abortEarly: false,
+    convert: true,
+    allowUnknown: true,
+    stripUnknown: true,
+    errors: { wrap: { label: false } },
+  });
+
+const { value: parsed, error } = validateEnv(process.env);
 
 if (error) {
   // Fail fast: print variable names and problems, never values.
@@ -62,6 +84,11 @@ const e = {
     .filter(Boolean),
 };
 const isTest = e.NODE_ENV === 'test';
+
+// Tests run without TWO_STEP_CODE_SECRET in backend/.env: each test process gets a random one, so no
+// secret is ever written to a committed file. Outside tests the schema above requires it.
+if (isTest && !e.TWO_STEP_CODE_SECRET)
+  e.TWO_STEP_CODE_SECRET = crypto.randomBytes(48).toString('hex');
 
 export const env = Object.freeze({
   ...e,

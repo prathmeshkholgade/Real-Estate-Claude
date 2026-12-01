@@ -1,4 +1,5 @@
 import { DataTypes, QueryTypes } from 'sequelize';
+import { USER_STATUSES } from '@real-estate/shared';
 import { asciiChar } from './types.js';
 
 // Table: users (migration 20261130120000): every account (DEC-003). schoolId is NULL only for a
@@ -16,7 +17,7 @@ export const defineUser = (sequelize) => {
       mobile: { type: DataTypes.STRING(16), allowNull: true },
       passwordHash: { type: asciiChar(60), allowNull: true },
       status: {
-        type: DataTypes.ENUM('active', 'disabled'),
+        type: DataTypes.ENUM(...USER_STATUSES),
         allowNull: false,
         defaultValue: 'active',
       },

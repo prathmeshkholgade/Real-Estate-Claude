@@ -12,6 +12,7 @@ export const errorHandler = (err, req, res, _next) => {
       code: err.code,
       message: err.message,
       fields: err.fields,
+      details: err.details,
     });
   }
   if (err?.type === 'entity.parse.failed') {

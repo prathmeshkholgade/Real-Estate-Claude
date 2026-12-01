@@ -1,28 +1,8 @@
 import { DataTypes } from 'sequelize';
+import { AUTH_EVENT_TYPES } from '@real-estate/shared';
 
 // Table: auth_events (migration 20261130120000): append-only security log (AUTH-BR-36). Never store
 // passwords, codes, tokens, hashes or the identifier typed in a failed login. No updated_at.
-export const AUTH_EVENT_TYPES = [
-  'login_succeeded',
-  'login_failed',
-  'login_refused_locked',
-  'login_refused_disabled',
-  'login_refused_not_staff',
-  'login_refused_no_mobile',
-  'account_locked',
-  'two_step_code_sent',
-  'two_step_code_resent',
-  'two_step_code_wrong',
-  'two_step_passed',
-  'two_step_attempt_ended',
-  'logout',
-  'refresh_token_reused',
-  'password_reset_requested',
-  'password_reset_limited',
-  'password_reset_completed',
-  'invitation_sent',
-  'invitation_accepted',
-];
 
 export const defineAuthEvent = (sequelize) => {
   const AuthEvent = sequelize.define(

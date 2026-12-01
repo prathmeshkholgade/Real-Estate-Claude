@@ -1,4 +1,5 @@
 import { DataTypes } from 'sequelize';
+import { SCHOOL_STATUSES } from '@real-estate/shared';
 
 // Table: schools (migration 20261130120000). Branding is public on purpose (AUTH-BR-30).
 export const defineSchool = (sequelize) => {
@@ -16,7 +17,7 @@ export const defineSchool = (sequelize) => {
       accessNote: { type: DataTypes.STRING(300), allowNull: true },
       timeZone: { type: DataTypes.STRING(64), allowNull: false, defaultValue: 'Asia/Kolkata' },
       status: {
-        type: DataTypes.ENUM('active', 'inactive'),
+        type: DataTypes.ENUM(...SCHOOL_STATUSES),
         allowNull: false,
         defaultValue: 'active',
       },

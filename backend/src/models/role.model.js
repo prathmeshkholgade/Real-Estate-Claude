@@ -1,4 +1,5 @@
 import { DataTypes } from 'sequelize';
+import { ROLE_SCOPES } from '@real-estate/shared';
 
 // Table: roles (migration 20261130120000). Global system roles, seeded (AUTH-BR-32).
 export const defineRole = (sequelize) => {
@@ -9,7 +10,7 @@ export const defineRole = (sequelize) => {
       code: { type: DataTypes.STRING(40), allowNull: false },
       name: { type: DataTypes.STRING(60), allowNull: false },
       scope: {
-        type: DataTypes.ENUM('school', 'platform'),
+        type: DataTypes.ENUM(...ROLE_SCOPES),
         allowNull: false,
         defaultValue: 'school',
       },

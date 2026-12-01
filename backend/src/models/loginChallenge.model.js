@@ -1,11 +1,11 @@
 import { DataTypes } from 'sequelize';
+import { LOGIN_CHALLENGE_STATUSES } from '@real-estate/shared';
 import { asciiChar } from './types.js';
 
 // Table: login_challenges (migration 20261130120000): one two-step attempt. codeHash is an
 // HMAC-SHA-256 of the latest code with a server secret; tokenHash is the hash of the challenge
 // token returned to the browser. Neither the code nor the token is ever stored. The generated
 // column pending_user_id (one pending attempt per account) is not declared, so it is never written.
-export const LOGIN_CHALLENGE_STATUSES = ['pending', 'passed', 'failed', 'expired', 'superseded'];
 
 export const defineLoginChallenge = (sequelize) => {
   const LoginChallenge = sequelize.define(

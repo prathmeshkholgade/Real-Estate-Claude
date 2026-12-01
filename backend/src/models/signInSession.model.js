@@ -1,16 +1,8 @@
 import { DataTypes } from 'sequelize';
+import { SIGN_IN_SESSION_REVOKE_REASONS } from '@real-estate/shared';
 
 // Table: sign_in_sessions (migration 20261130120000): one login on one device. expiresAt is the
 // absolute end (12 h, or 30 days with "Keep me logged in") and is never extended.
-export const SIGN_IN_SESSION_REVOKE_REASONS = [
-  'logout',
-  'refresh_token_reused',
-  'password_reset',
-  'password_changed',
-  'account_disabled',
-  'roles_removed',
-  'admin_revoked',
-];
 
 export const defineSignInSession = (sequelize) => {
   const SignInSession = sequelize.define(

@@ -21,12 +21,12 @@ backend/src/server.js      # connects DB, listens, graceful shutdown
 
 ## Auth (JWT)
 - Access token: short-lived (`JWT_ACCESS_EXPIRES_IN`), returned in the JSON body, sent as `Authorization: Bearer`. Use `authenticate` then `authorize(...roles)`.
-- Refresh token: `signRefreshToken()` gives `{ token, jti, expiresAt }`; set it only as the httpOnly cookie `refresh_token` (`refreshCookieOptions`, path `/api/auth`). Store only `hashToken(token)` in the DB; rotate on every refresh and revoke on logout or when reuse is detected.
+- Refresh token: `signRefreshToken({ userId, expiresAt })` (the sign-in session's end, from `signInSessionExpiresAt({ keepLoggedIn })`) gives `{ token, jti, expiresAt }`; set it only as the httpOnly cookie `refresh_token` (`refreshCookieOptions({ keepLoggedIn, expiresAt })`: persistent only with keepLoggedIn, path `/api/auth`). Store only `hashToken(token)` in the DB; rotate on every refresh and revoke on logout or when reuse is detected.
 - Never put tokens or password hashes in responses or logs.
 
 ## Conventions
 - Validation: `validate({ body, params, query })` middleware using schemas from `shared/`. Controllers receive already-parsed data (`req.validated`).
-- Errors: throw `new AppError(code, { message?, fields? })` with a code from `ERROR_CODES` in `shared` (status comes from the code); a single error-handling middleware formats every response per `.claude/rules/validation.md`. Never send raw error messages or stacks to clients.
+- Errors: throw `new AppError(code, { message?, fields?, details? })` (`details`: safe, non-secret values the screen needs, sent as `error.details`) with a code from `ERROR_CODES` in `shared` (status comes from the code); a single error-handling middleware formats every response per `.claude/rules/validation.md`. Never send raw error messages or stacks to clients.
 - Async handlers must forward errors to `next` (Express 5 does this natively; on Express 4 use a wrapper).
 - Success response shape: `{ "success": true, "data": ..., "meta"?: { page, pageSize, total } }`.
 - Use Sequelize transactions for multi-row writes. Use parameterized queries only; no string-built SQL.

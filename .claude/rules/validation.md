@@ -33,6 +33,7 @@ Validation failures return HTTP 422 with this exact shape:
 }
 ```
 - `fields` keys are the dotted field paths used in the frontend form, so the form can call `setError(path, ...)` directly.
+- Non-validation errors may add `error.details` (safe values such as an unlock time); `message` is always a shared message.
 - Other error codes (`NOT_FOUND`, `CONFLICT`, `UNAUTHORIZED`, `FORBIDDEN`, `INTERNAL_ERROR`) are defined in `shared/src/errors/codes.js` with their messages.
 - Unique-constraint failures from MySQL (for example a duplicate email) are mapped to a field error using the shared message, not the raw Sequelize text.
 
