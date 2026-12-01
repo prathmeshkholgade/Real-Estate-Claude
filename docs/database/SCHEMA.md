@@ -61,7 +61,7 @@ erDiagram
     int school_id FK "NULL = super admin"
     varchar email "UK per school"
     varchar staff_id "UK per school"
-    varchar mobile "E.164"
+    varchar mobile "+91 and 10 digits, UK per school"
     enum status
   }
   roles {
@@ -171,7 +171,7 @@ erDiagram
 
 Notes on the planned part (from Figma AD-STU-01..24 and AD-PAR-01..05; nothing here is approved):
 
-- **Auth integrity in the database (DEC-004):** per-school unique keys through `users.school_key`; the trigger `trg_users_school_id_immutable` keeps every account in its school; composite FKs on `user_roles` keep school and platform roles apart; one pending two-step attempt and one live emailed link per account through unique `pending_user_id` columns.
+- **Auth integrity in the database (DEC-004):** per-school unique keys through `users.school_key`; 9 triggers keep every tenant row in its school (accounts and academic sessions never move, sessions, tokens, attempts and links never change account, invitations and security events never cross schools, the security log is append-only); composite FKs on `user_roles` keep school and platform roles apart; one pending two-step attempt and one live emailed link per account through unique `pending_user_id` columns.
 - **Where planned modules hang off auth:** every planned school-owned table carries `school_id` → `schools` (DEC-002). `students.user_id` and `parents.user_id` are optional and unique → `users` (DEC-003), `ON DELETE SET NULL` (the domain record stays when an account is removed). `academic_sessions` is owned by auth now and referenced by admissions, sections and enrolments. Class teachers are staff accounts: `sections.class_teacher_user_id` → `users`. A separate staff profile table (User management) may come later and would also point to `users`.
 - **students:** full name, date of birth, gender (Male, Female, Other), blood group (optional), admission number (generated, unique per school, not editable, for example `GIS-2019-0142`; the `GIS` prefix is the assumed `schools.code`), previous school, mother tongue, nationality, religion, admission date, address, medical note. Status includes a draft for the 5-step wizard's "Save as draft". The emergency contact is one of the student's guardians (a flag or FK, to design in the module).
 - **student_enrolments:** class and section allocation history with "effective from"; roll number unique per section and at most the section capacity; promotion and "held back" create the next session's row; a fee hold blocking promotion comes from the future Fees module.
@@ -187,7 +187,7 @@ Notes on the planned part (from Figma AD-STU-01..24 and AD-PAR-01..05; nothing h
 | Table                 | Module             | Status   | Purpose |
 | --------------------- | ------------------ | -------- | ------- |
 | schools               | auth               | implemented | A school on the platform: subdomain slug, branding, time zone, status |
-| academic_sessions     | auth               | implemented | School years of a school (2026–2027); exactly one current |
+| academic_sessions     | auth               | implemented | School years of a school (2026–2027); at most one current (none for a new school) |
 | users                 | auth               | implemented | Every account (staff, super admin; parents and students later), password hash, status, lockout |
 | roles                 | auth               | implemented | Seeded roles with staff and two-step flags; global now, per-school later |
 | permissions           | auth               | implemented | Seeded `<module>.<action>` permissions |

@@ -1,6 +1,6 @@
 # auth – Database
 
-> **Status: Approved by the developer on 2026-11-30 and implemented.** Migration `backend/src/migrations/20261130120000-create-auth-schema.cjs` (one baseline migration for the 12 tables), models in `backend/src/models/`, seeders `20261130130001-auth-roles-permissions.cjs` (reference data, every environment, `npm run db:seed`) and `sample/20261130130002-auth-dev-sample.cjs` (synthetic, opt-in `npm run db:seed:sample`, never production). Schema tests: `backend/src/models/__tests__/auth.schema.test.js` (AUTH-TC-001..037). Decisions: DEC-004. Designed by the `db-architect` agent with `/db-design`.
+> **Status: Approved by the developer on 2026-11-30 and implemented.** Migration `backend/src/migrations/20261130120000-create-auth-schema.cjs` (one baseline migration for the 12 tables), models in `backend/src/models/`, seeders `20261130130001-auth-roles-permissions.cjs` (reference data, every environment, `npm run db:seed`) and `sample/20261130130002-auth-dev-sample.cjs` (synthetic, opt-in `npm run db:seed:sample`, never production). Schema tests: `backend/src/models/__tests__/auth.schema.test.js` (AUTH-TC-001..053; 027, 028 and 030 are manual runs). Decisions: DEC-004. Designed by the `db-architect` agent with `/db-design`.
 
 ## Review fixes (`/db-design-review auth`, 2026-12-01)
 
@@ -16,12 +16,30 @@ qa-reviewer (2026-12-01): `User.findByIdentifier` is a regular function using `t
 
 Also applied: `chk_users_email_ascii` (AUTH-TC-034); permission action part limited to 29 characters so a code fits VARCHAR(60) (AUTH-TC-037); `password_reset_tokens.requested_by_user_id` (the admin who sent an invitation, FK ON DELETE SET NULL) and `idx_password_reset_tokens_expires_at` (purge); the reference seeder checks every role got all its permissions; `SEED_DEV_PASSWORD` is limited to 72 bytes; a test of deleting a session with a 3-token chain (AUTH-TC-036).
 
+## Second review (db-architect + qa-reviewer, 2026-12-01)
+
+No blockers from the db-architect; the qa-reviewer's admissions-officer finding was a wording question, answered by the developer (see "Developer decisions" 1). The developer approved fixing the baseline in place (it had run only on local development and test databases). Fixed:
+
+1. **Strict school isolation in the database, not only on `users`** (QA-2..4): 8 more triggers, 9 in total (DEC-004 addendum). An academic session never changes school; a sign-in session, a two-step attempt and an emailed link never change account, and a refresh token never changes sign-in session; an invitation's `requested_by_user_id` belongs to the invited account's school (or is a super admin); a security event's `school_id` equals its account's school; `auth_events` rows are never updated (AUTH-TC-041..045). Foreign key actions do not fire triggers, so the cascades and SET NULLs still work (AUTH-TC-025, 033).
+2. **A failed migration cleans up after itself** (DB-1): MySQL DDL is not transactional, so `up()` records each table it creates and drops those if a later step fails. It refuses a table that already exists instead of adopting it (`createTable` is `IF NOT EXISTS`). Tested by hand with a placeholder `auth_events` table (AUTH-TC-027).
+3. **`down()` drops the triggers explicitly** (DB-9), then the tables.
+4. **Models declare the hash columns as `CHAR(n) CHARACTER SET ascii COLLATE ascii_bin`** like the migration (`models/types.js`, DB-2), and no longer declare 4 of the unique keys: the migration is the only source of indexes (DB-3).
+5. **Reference seeder:** no deprecated `VALUES()` (insert when missing, then update; works on every MySQL 8.0.16+, DB-4); its header says later data changes go in a new seeder or migration (DB-5).
+6. **Tests:** AUTH-TC-037 now proves the CHECK itself; AUTH-TC-020 asserts the exact permission set of every role; new AUTH-TC-041..052 cover the triggers, the four expiry CHECKs, the role code format, the reserved slugs `www`/`api`, the jti and token-hash unique keys, a shared super-admin mobile, the school RESTRICT FKs, the `role_permissions` cascades, an unknown event type, and model ENUMs equal to the database ENUMs.
+
+## Notes for stage 4 (from the second review)
+
+- **SMS stays stubbed outside production** (DB-6): the sample and test mobiles (`+9190000000xx`, `+9160000xxxxx`) are valid-format Indian numbers that may belong to real people. The SMS sender logs the code instead of sending it unless it runs in production (or an explicit setting enables a provider with a safe test mode).
+- **Email rule order** (DB-8): a rule that checks the email format before trimming refuses `" a@b.com "` instead of trimming it. Trim and lower-case first, then check the format, whatever the validation library; keep an ASCII-only email pattern so it agrees with `chk_users_email_ascii`.
+
 ## Rules for services (the database does not enforce these)
 
 - The school comes only from the request host (or the access token), never from the request body (AUTH-BR-35). Look accounts up only with `User.findByIdentifier`.
 - Lookups by `token_hash` (refresh, two-step, reset, invitation) are global: after each one, check the account's school equals the portal's school and the school is `active`.
-- `auth_events.school_id` is always the portal's school, and `user_id` comes only from a lookup scoped to that school (the DB does not cross-check them).
-- `password_reset_tokens.requested_by_user_id` is an admin of the same school as the invited account (or a super admin); the DB does not cross-check it.
+- An event about a school account recorded on the platform portal (for example a super admin's `invitation_sent`) carries that account's school as `school_id`; otherwise `user_id` is the super admin and `school_id` is NULL. `trg_auth_events_same_school` refuses any other pairing.
+- Map the trigger errors like constraint errors: `trg_*_immutable` and `trg_auth_events_append_only` mean a bug (500); `trg_auth_events_same_school` and `trg_password_reset_tokens_same_school` also fire for an account id that does not exist (a BEFORE INSERT trigger runs before the FK check), so treat them like an invalid reference.
+- `auth_events.school_id` is always the portal's school, and `user_id` comes only from a lookup scoped to that school. The DB refuses an event whose account belongs to another school (`trg_auth_events_same_school`), but it cannot know which portal was used.
+- `password_reset_tokens.requested_by_user_id` is an admin of the same school as the invited account (or a super admin). The DB refuses another school (`trg_password_reset_tokens_same_school`); that the sender may create accounts (`users.create`) is checked in the service.
 - `User.assignRole` throws on an unknown role code; never insert into `user_roles` directly.
 - Refresh rotation: `UPDATE refresh_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL` and check one row changed; otherwise it is reuse (AUTH-BR-21).
 - Before inserting a two-step attempt or an emailed link, end the account's pending one in the same transaction; the unique index turns a concurrent second insert into an error, which the service retries or reports.
@@ -54,9 +72,10 @@ Every item is marked **confirmed** (from the spec, DEC-002/DEC-003 or the develo
 - Engine InnoDB, `utf8mb4` / `utf8mb4_0900_ai_ci` (from `backend/src/config/database.cjs`), all `DATETIME` columns in UTC (`timezone: '+00:00'`), `underscored` names.
 - Hash columns (`*_hash`) are `CHAR(64) CHARACTER SET ascii COLLATE ascii_bin` (hex SHA-256 / HMAC-SHA-256, as `hashToken()` in `backend/src/utils/jwt.js` produces). ASCII keeps them 64 bytes, binary collation makes the comparison exact.
 - Booleans are `TINYINT(1)` (`BOOLEAN`).
+- `updated_at` is `DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP` on every table that has it (written `CURRENT_TIMESTAMP` in the tables below for short); `created_at` is `DEFAULT CURRENT_TIMESTAMP`.
 - **Every FK uses `ON UPDATE RESTRICT`.** Primary keys are surrogate auto-increment values that are never updated, so a cascade would never do anything useful; `RESTRICT` makes an accidental key change fail loudly. It is also required by MySQL here: a column used by a cascading referential action cannot appear in a `CHECK` constraint, and the base column of a stored generated column cannot have a cascading FK (both happen on `users.school_id`). The `ON DELETE` choice is justified per FK.
 - **Schools are never hard-deleted** (they get `status = 'inactive'`), so every FK to `schools` is `ON DELETE RESTRICT`. **Accounts are normally disabled, not deleted** (AUTH-BR-06). If an account row is deleted anyway (for example to erase personal data), its pure auth artefacts (roles held, sign-in sessions, two-step attempts, reset tokens) are deleted with it (`CASCADE`) and its security events stay with `user_id = NULL` (`SET NULL`).
-- `CHECK` constraints need MySQL 8.0.16+ (required by DEC-001). The migration uses the standard QueryInterface API (`createTable`, `addIndex`, `addConstraint` for foreign keys and CHECK constraints; ASCII hash columns as a column type string). Generated columns and the trigger have no QueryInterface method and are added with `queryInterface.sequelize.query()` in two marked helpers. Sequelize models must never write generated columns (`school_key`, `scope`, `current_school_id`, `module`).
+- `CHECK` constraints need MySQL 8.0.16+ (required by DEC-001). The migration uses the standard QueryInterface API (`createTable`, `addIndex`, `addConstraint` for foreign keys and CHECK constraints; ASCII hash columns as a column type string). Generated columns and triggers have no QueryInterface method and are added with `queryInterface.sequelize.query()` in two marked helpers. Sequelize models must never write generated columns (`school_key`, `scope`, `current_school_id`, `module`, `pending_user_id`).
 - Case-sensitive checks: under the `_ci` collation, `email = LOWER(email)` is always true. The checks below compare with `COLLATE utf8mb4_bin`, or use `REGEXP_LIKE(..., 'c')` (case-sensitive match), so they really reject upper-case values.
 - Shared limits are written `L.<name>` below, for example `L.emailMax = 254`. Stage 4 adds them to `shared/src/limits.js` for the Zod schemas; the migrations keep these numbers as literals (they are frozen history), so the shared values must equal them.
 
@@ -108,7 +127,7 @@ erDiagram
     varchar full_name
     varchar email "UK with school_key"
     varchar staff_id "UK with school_key"
-    varchar mobile "E.164, UK with school_key"
+    varchar mobile "+91 and 10 digits, UK with school_key"
     char password_hash
     enum status "active, disabled"
     tinyint failed_login_count
@@ -226,7 +245,7 @@ A school year of one school, for example 2026–2027 (confirmed: AUTH-BR-31). Ow
 | name              | VARCHAR(20)  | no   | –                 | `uq_academic_sessions_school_id_name (school_id, name)`                             | `z.string().trim().regex(/^\d{4}–\d{4}$/)` + refine second year = first + 1 (max `L.sessionNameMax = 20`) | Confirmed format "2026–2027" (en dash, as in Figma). 20 leaves room for a different format later.                                                                                                                       |
 | starts_on         | DATE         | no   | –                 | –                                                                                   | `z.iso.date()`                                                                                            | Assumed (needed to place admissions, allocations and promotions in a session).                                                                                                                                          |
 | ends_on           | DATE         | no   | –                 | `chk_academic_sessions_dates`: `ends_on > starts_on`                                | `z.iso.date()` + `.refine(ends_on > starts_on, { path: ['endsOn'] })`                                     | Assumed. Overlap between sessions of one school cannot be a MySQL constraint (no exclusion constraints): checked in the service.                                                                                        |
-| is_current        | BOOLEAN      | no   | 0                 | –                                                                                   | `z.boolean()`                                                                                             | Confirmed rule: exactly one current per school.                                                                                                                                                                         |
+| is_current        | BOOLEAN      | no   | 0                 | –                                                                                   | `z.boolean()`                                                                                             | Confirmed rule: at most one current per school (none for a new school, DB-Q-05).                                                                                                                                                                         |
 | current_school_id | INT UNSIGNED | yes  | generated         | `GENERATED ALWAYS AS (IF(is_current, school_id, NULL)) STORED`; `uq_academic_sessions_current_school_id` | –                                                                                    | **How the DB enforces "only one current":** the column holds the school id only on the current row and NULL elsewhere; a UNIQUE index allows many NULLs but only one row per school id. "At least one" cannot be enforced by MySQL: switching the current session is one transaction (clear old, set new), and a school with no current session shows no session label (DB-Q-05). |
 | created_at        | DATETIME     | no   | CURRENT_TIMESTAMP | –                                                                                   | –                                                                                                         |                                                                                                                                                                                                                         |
 | updated_at        | DATETIME     | no   | CURRENT_TIMESTAMP | –                                                                                   | –                                                                                                         |                                                                                                                                                                                                                         |
@@ -235,6 +254,8 @@ Indexes:
 
 - `uq_academic_sessions_school_id_name (school_id, name)`: no duplicate session names in a school; also serves the FK and "list the sessions of my school".
 - `uq_academic_sessions_current_school_id (current_school_id)`: one current session per school; also serves `WHERE current_school_id = ?` for the branding endpoint.
+
+Trigger: `trg_academic_sessions_school_id_immutable` (BEFORE UPDATE) refuses any change of `school_id`.
 
 ### users
 
@@ -249,7 +270,7 @@ Every account (confirmed: DEC-003): staff and super admins now, parents and stud
 | full_name           | VARCHAR(100)                | no   | –                 | –                                                                                                                                                                                    | `z.string().trim().min(1).max(L.fullNameMax = 100)`                                                                                    | Confirmed need: AD-LOG-02 shows "for Meera Nair". Display name only; profile details belong to the owning module (DEC-003). |
 | email               | VARCHAR(254)                | yes  | NULL              | `uq_users_school_key_email (school_key, email)`; `chk_users_email_lower`: `email COLLATE utf8mb4_bin = LOWER(email) COLLATE utf8mb4_bin`                                               | `z.email().trim().toLowerCase().max(L.emailMax = 254)`                                                                                  | Confirmed: unique per school, super admins unique among themselves, stored lower-case (AUTH-BR-02). 254 = practical maximum of an address (RFC 5321 path). Nullable because later parent and student accounts may have none (parent email is optional in AD-PAR); every staff account must have one (AUTH-BR-28): checked in the service because it depends on the role. |
 | staff_id            | VARCHAR(20)                 | yes  | NULL              | `uq_users_school_key_staff_id (school_key, staff_id)`; `chk_users_staff_id_format`: `REGEXP_LIKE(staff_id, '^[A-Z0-9-]{1,20}$', 'c')`; `chk_users_staff_id_school`: `staff_id IS NULL OR school_id IS NOT NULL` | `z.string().trim().toUpperCase().min(1).max(L.staffIdMax = 20).regex(/^[A-Z0-9-]+$/)`                                                 | Confirmed: unique per school ignoring case (AUTH-BR-02). **Assumed:** stored upper-case (`GIS-STF-0042`) so the stored value and the comparison agree; the `_ci` collation also makes the unique index case-insensitive. No "@" possible, so AUTH-BR-03 (identifier with "@" = email) is unambiguous. |
-| mobile              | VARCHAR(16)                 | yes  | NULL              | `chk_users_mobile_format`: `REGEXP_LIKE(mobile, '^[+]91[6-9][0-9]{9}$')`; `uq_users_school_key_mobile (school_key, mobile)` (**assumed**, DB-Q-06)                                     | input `z.string().trim().regex(/^[6-9]\d{9}$/)` (10 digits), transformed to `'+91' + value`                                             | Confirmed: E.164, India only for now (REQUIREMENTS). 16 = E.164 maximum (+ and 15 digits), so other countries later only change the CHECK and the Zod regex. Required for admin roles (AUTH-BR-13): checked in the service because it depends on the role. |
+| mobile              | VARCHAR(16)                 | yes  | NULL              | `chk_users_mobile_format`: `REGEXP_LIKE(mobile, '^[+]91[6-9][0-9]{9}$')`; `uq_users_school_key_mobile (school_key, mobile)` (confirmed, developer decision 2)                                     | input `z.string().trim().regex(/^[6-9]\d{9}$/)` (10 digits), transformed to `'+91' + value`                                             | Confirmed: India only for now (REQUIREMENTS): stored as `+91` and 10 digits starting 6–9, the E.164 form of an Indian mobile. 16 = E.164 maximum (+ and 15 digits), so other countries later only change the CHECK and the Zod regex. Required for admin roles (AUTH-BR-13): checked in the service because it depends on the role. |
 | password_hash       | CHAR(60) ascii_bin          | yes  | NULL              | –                                                                                                                                                                                    | the password itself: `z.string().min(L.passwordMin = 8).max(L.passwordMax = 72).regex(letter).regex(digit)` + byte refine (see notes) | Confirmed: bcrypt only (AUTH-BR-07); a bcrypt hash is always 60 ASCII characters. **Nullable (assumed, DB-Q-07):** NULL = no password set yet (new account waiting for its first password, or a later parent account that signs in by phone); such an account cannot pass the password step. bcrypt reads only the first **72 bytes**: a password of 72 characters with non-ASCII letters is longer than 72 bytes, so the Zod rule needs a UTF-8 byte-length refine (or the max is enforced in bytes). |
 | status              | ENUM('active','disabled')   | no   | `'active'`        | –                                                                                                                                                                                    | `z.enum(['active','disabled'])`                                                                                                         | Confirmed (AUTH-BR-06). |
 | failed_login_count  | TINYINT UNSIGNED            | no   | 0                 | –                                                                                                                                                                                    | –                                                                                                                                       | Confirmed (AUTH-BR-08/09). Wrong passwords in a row. Service: on the 5th, set `locked_until` and reset the count to 0; a correct login or a reset sets it to 0; attempts during a lock change nothing (AUTH-BR-10). Wrong codes never touch it (AUTH-BR-11). |
@@ -261,6 +282,7 @@ Every account (confirmed: DEC-003): staff and super admins now, parents and stud
 
 Table checks:
 
+- `chk_users_email_ascii`: `CHAR_LENGTH(email) = LENGTH(email)`. Email is ASCII only (a non-ASCII letter takes more than one byte), so the validation rule and the database agree on what an address is.
 - `chk_users_platform_identity`: `school_id IS NOT NULL OR (email IS NOT NULL AND mobile IS NOT NULL)`. A super admin always logs in by email and always gets an SMS code (BR-LOG-03), so both are required for platform accounts. **Assumed.**
 - `chk_users_has_identifier`: `email IS NOT NULL OR staff_id IS NOT NULL OR mobile IS NOT NULL`. Every account can be found by something.
 
@@ -268,11 +290,11 @@ Indexes:
 
 - `uq_users_school_key_email (school_key, email)`: login by email (`WHERE school_key = ? AND email = ?`; `school_key = 0` on the platform portal) and forgot password.
 - `uq_users_school_key_staff_id (school_key, staff_id)`: login and forgot password by staff ID.
-- `uq_users_school_key_mobile (school_key, mobile)`: one account per mobile per school (assumed, DB-Q-06); later the parent app login by phone.
+- `uq_users_school_key_mobile (school_key, mobile)`: one account per mobile per school (confirmed, developer decision 2); later the parent app login by phone.
 - `uq_users_id_scope (id, scope)`: target of the composite FKs from `user_roles`. Required by InnoDB, never queried directly.
 - `idx_users_school_id_status (school_id, status)`: serves the FK to `schools` and user lists filtered by status (User management, later).
 
-Trigger: `trg_users_school_id_immutable` (BEFORE UPDATE) refuses any change of `school_id` (strict school isolation; see "Review fixes" for the privilege it needs).
+Trigger: `trg_users_school_id_immutable` (BEFORE UPDATE) refuses any change of `school_id`, to or from NULL included (strict school isolation; see "Review fixes" for the privilege it needs).
 
 ### roles
 
@@ -374,6 +396,8 @@ Indexes:
 - `idx_sign_in_sessions_user_id_revoked_at (user_id, revoked_at)`: serves the FK and "revoke every active session of this account" (`WHERE user_id = ? AND revoked_at IS NULL`).
 - `idx_sign_in_sessions_expires_at (expires_at)`: the purge job.
 
+Trigger: `trg_sign_in_sessions_user_id_immutable` (BEFORE UPDATE) refuses any change of `user_id`.
+
 ### refresh_tokens
 
 One refresh token of a sign-in session; every refresh replaces it (confirmed: AUTH-BR-19, AUTH-BR-21). Maps `signRefreshToken()` output `{ token, jti, expiresAt }`: `hashToken(token)` → `token_hash`, `jti` → `jti`, `expiresAt` → `expires_at`. The token itself is never stored.
@@ -397,6 +421,8 @@ Indexes:
 - `uq_refresh_tokens_replaced_by_id (replaced_by_id)`: serves the self-FK and keeps the chain linear.
 - `idx_refresh_tokens_sign_in_session_id (sign_in_session_id)`: serves the FK and "tokens of this session".
 
+Trigger: `trg_refresh_tokens_sign_in_session_id_immutable` (BEFORE UPDATE) refuses any change of `sign_in_session_id`.
+
 ### login_challenges
 
 One two-step attempt: created after the right password for an account that needs two-step, ended by the right code, 3 wrong codes, expiry or a newer login (confirmed: AUTH-BR-12..18). Holds only the **latest** code's hash, so sending a new code makes every older code stop working by construction (AUTH-BR-16).
@@ -415,6 +441,7 @@ One two-step attempt: created after the right password for an account that needs
 | expires_at       | DATETIME           | no   | –                 | `chk_login_challenges_expiry`: `expires_at > created_at`                         | –                 | `created_at + 15 min` (AUTH-BR-17, assumption in the spec). |
 | status           | ENUM('pending','passed','failed','expired','superseded') | no | `'pending'` | `chk_login_challenges_ended`: `(status = 'pending') = (ended_at IS NULL)` | – | `passed`: right code (single use); `failed`: 3 wrong codes; `expired`: found expired on use; `superseded`: a newer password login of the same account started a new attempt (**assumed**). Only `pending` rows accept a code. |
 | ended_at         | DATETIME           | yes  | NULL              | –                                                                                | –                 |       |
+| pending_user_id  | INT UNSIGNED       | yes  | generated         | `GENERATED ALWAYS AS (IF(status = 'pending', user_id, NULL)) VIRTUAL`; `uq_login_challenges_pending_user_id` | – | At most one pending attempt per account. Never written by the model. |
 | created_at       | DATETIME           | no   | CURRENT_TIMESTAMP | –                                                                                | –                 | The password-step time. |
 | updated_at       | DATETIME           | no   | CURRENT_TIMESTAMP | –                                                                                | –                 |       |
 
@@ -425,6 +452,8 @@ Indexes:
 - `idx_login_challenges_expires_at (expires_at)`: the purge job.
 - `uq_login_challenges_pending_user_id (pending_user_id)`: at most one pending attempt per account; `pending_user_id` is a VIRTUAL generated column `IF(status = 'pending', user_id, NULL)` (VIRTUAL because MySQL refuses `ON DELETE CASCADE` on the base column of a STORED one).
 
+Trigger: `trg_login_challenges_user_id_immutable` (BEFORE UPDATE) refuses any change of `user_id`.
+
 ### password_reset_tokens
 
 One reset link (confirmed: AUTH-BR-24..28).
@@ -433,12 +462,14 @@ One reset link (confirmed: AUTH-BR-24..28).
 | ------------ | ---------------------------------------- | ---- | ----------------- | --------------------------------------------------------------------------------- | ----------------- | ----- |
 | id           | INT UNSIGNED                             | no   | auto              | PK                                                                                | –                 |       |
 | user_id      | INT UNSIGNED                             | no   | –                 | `fk_password_reset_tokens_user` → `users.id` ON DELETE CASCADE ON UPDATE RESTRICT | –                 | CASCADE: a link is meaningless without its account. |
-| purpose      | ENUM('reset','invitation')               | no   | `'reset'`         | `uq_password_reset_tokens_pending_user_id` on the VIRTUAL column `pending_user_id = IF(status = 'pending', user_id, NULL)`: one live link per account; `requested_by_user_id` INT UNSIGNED NULL → `users.id` ON DELETE SET NULL (the inviting admin) | –                 | Confirmed (developer decision 3): `reset` = forgot password (30 min, max 3 per hour); `invitation` = a new account's first password. The invitation lifetime is a setting decided in stage 4 (assumed 72 hours); the 3-per-hour limit applies to `reset` only. |
+| purpose      | ENUM('reset','invitation')               | no   | `'reset'`         | – | –                 | Confirmed (developer decision 3): `reset` = forgot password (30 min, max 3 per hour); `invitation` = a new account's first password. The invitation lifetime is a setting decided in stage 4 (assumed 72 hours); the 3-per-hour limit applies to `reset` only. |
 | token_hash   | CHAR(64) ascii_bin                       | no   | –                 | `uq_password_reset_tokens_token_hash`                                             | `token: z.string().length(L.resetTokenLength = 64).regex(/^[0-9a-f]+$/)` (reset body) | Confirmed: hash only. The token is 32 random bytes (hex) in the link; plain SHA-256 is safe here because the token has 256 bits of entropy. |
 | expires_at   | DATETIME                                 | no   | –                 | `chk_password_reset_tokens_expiry`: `expires_at > created_at`                     | –                 | `created_at + 30 min`. |
 | status       | ENUM('pending','used','superseded')      | no   | `'pending'`       | `chk_password_reset_tokens_ended`: `(status = 'pending') = (ended_at IS NULL)`    | –                 | `used`: single use; `superseded`: a newer request (or a completed reset) ended it (AUTH-BR-25). Expiry is read from `expires_at`. |
 | ended_at     | DATETIME                                 | yes  | NULL              | –                                                                                 | –                 |       |
 | requested_ip | VARCHAR(45)                              | no   | –                 | –                                                                                 | – (server value)  | Assumed; helps a security review together with `auth_events`. |
+| requested_by_user_id | INT UNSIGNED                     | yes  | NULL              | `fk_password_reset_tokens_requested_by` → `users.id` ON DELETE SET NULL ON UPDATE RESTRICT; `trg_password_reset_tokens_same_school` | – | The admin who sent an invitation (same school, or a super admin); NULL for a self-service reset. |
+| pending_user_id | INT UNSIGNED                          | yes  | generated         | `GENERATED ALWAYS AS (IF(status = 'pending', user_id, NULL)) VIRTUAL`; `uq_password_reset_tokens_pending_user_id` | – | One live link per account, whatever its purpose. Never written by the model. |
 | created_at   | DATETIME                                 | no   | CURRENT_TIMESTAMP | –                                                                                 | –                 | Request time; also the rate-limit clock. |
 | updated_at   | DATETIME                                 | no   | CURRENT_TIMESTAMP | –                                                                                 | –                 |       |
 
@@ -450,7 +481,7 @@ Indexes:
 - `idx_password_reset_tokens_requested_by_user_id (requested_by_user_id)`: serves the FK.
 - `idx_password_reset_tokens_expires_at (expires_at)`: the purge job.
 
-Added column (review fixes): `requested_by_user_id` INT UNSIGNED NULL, `fk_password_reset_tokens_requested_by` → `users.id` ON DELETE SET NULL ON UPDATE RESTRICT: the admin who sent an invitation; NULL for a self-service reset.
+Triggers: `trg_password_reset_tokens_same_school` (BEFORE INSERT) refuses an inviting account of another school (a super admin is allowed); `trg_password_reset_tokens_owner_immutable` (BEFORE UPDATE) refuses any change of `user_id` or `requested_by_user_id` (the ON DELETE SET NULL of the inviter still works: foreign key actions do not fire triggers).
 
 ### auth_events
 
@@ -501,9 +532,13 @@ Indexes:
 - `idx_auth_events_school_id_created_at (school_id, created_at)`: serves the FK and "events at my school", newest first.
 - `idx_auth_events_created_at (created_at)`: the 1-year purge and platform-wide views.
 
+Triggers: `trg_auth_events_same_school` (BEFORE INSERT) refuses an event whose `user_id` belongs to another school than `school_id` (a super admin's events have `school_id` NULL); `trg_auth_events_append_only` (BEFORE UPDATE) refuses every update. Deleting (the purge) and the ON DELETE SET NULL of `user_id` still work.
+
 Purge: a daily job deletes rows older than 1 year in batches (`DELETE ... WHERE created_at < ? ORDER BY created_at LIMIT 5000`, repeated). Monthly partitions would make the purge cheaper but MySQL does not allow foreign keys on partitioned tables (DB-Q-14).
 
 ## Seed data (approved, seeded by `20261130130001-auth-roles-permissions.cjs`)
+
+The seeder runs once per database (sequelize-cli records it in `sequelize_data`), so editing it never changes a database that already ran it: any later change to roles, permissions or the matrix, including taking a permission away, goes in a new seeder or migration.
 
 Roles (all `is_system = 1`):
 
@@ -567,8 +602,8 @@ Default role → permission matrix (✓ = granted; C = confirmed by a Figma role
 | `students.allocate_class`   |             | ✓ C       | ✓ C          |              |                    |            |         |        |         |
 | `students.promote`          |             | ✓ C       | ✓ C          |              |                    |            |         |        |         |
 | `students.transfer`         |             | ✓ C       | ✓ C          |              |                    |            |         |        |         |
-| `parents.view`              |             | ✓ C       | ✓ C          | – A          | ✓ A                |            | ✓ C     |        |         |
-| `parents.create`            |             | ✓ C       | ✓ C          |              | ✓ A                |            |         |        |         |
+| `parents.view`              |             | ✓ C       | ✓ C          | – A          | ✓ C (DB-Q-16)      |            | ✓ C     |        |         |
+| `parents.create`            |             | ✓ C       | ✓ C          |              | ✓ C (DB-Q-16)      |            |         |        |         |
 | `parents.edit`              |             | ✓ C       | ✓ C          |              |                    |            |         |        |         |
 | `parents.unlink`            |             | ✓ C       | ✓ C          |              |                    |            |         |        |         |
 | `parents.invite`            |             | ✓ A       | ✓ A          |              |                    |            |         |        |         |
@@ -576,7 +611,7 @@ Default role → permission matrix (✓ = granted; C = confirmed by a Figma role
 Reading notes:
 
 - "Principal, admins: everything" is read as principal and school_admin (C). The super admin has no school and gets no school permissions (A, DB-Q-15).
-- Admissions officer: register, import, documents are C. `students.view` is A (they cannot work on a list they cannot see). `parents.view` and `parents.create` are A because the registration wizard's step 2 is Guardians, but the Figma Parents line says only principal and admins add parents: **conflict** (DB-Q-16).
+- Admissions officer: register, import, documents are C. `students.view` is A (they cannot work on a list they cannot see). `parents.view` and `parents.create` are A because the registration wizard's step 2 is Guardians, but the Figma Parents line says only principal and admins add parents: **conflict** (DB-Q-16), resolved by the developer: of the parents permissions, admissions officers get only `parents.view` and `parents.create` (never edit, unlink or invite). Their four students permissions are kept (confirmed again 2026-12-01).
 - Teachers: view only, limited to their own classes in the students and parents services (AUTH-BR-35), C.
 - Office staff and accountant: Figma lists them only as roles that log in; their modules (office work, Fees) are not designed. No students or parents permission now (A, DB-Q-17).
 - Parent and student: no web permissions; their own-record access in the later apps is checked in services (BR-STU-03), not by permissions (A).
@@ -601,7 +636,7 @@ Never stored anywhere: plain passwords, verification codes, refresh or reset tok
 ## Notes for the migrations and code (after approval)
 
 - Migration order: `schools` → `academic_sessions` → `roles` → `permissions` → `role_permissions` → `users` → `user_roles` → `sign_in_sessions` → `refresh_tokens` → `login_challenges` → `password_reset_tokens` → `auth_events`. Roles and permissions seeders follow; a development seeder adds one synthetic school with a current session and one synthetic account per role.
-- Implemented as one migration (`20261130120000-create-auth-schema.cjs`): QueryInterface API for tables, indexes, foreign keys and CHECKs; `queryInterface.sequelize.query` only for the generated columns and the trigger. `down` drops the 12 tables in reverse dependency order.
+- Implemented as one migration (`20261130120000-create-auth-schema.cjs`): QueryInterface API for tables, indexes, foreign keys and CHECKs; `queryInterface.sequelize.query` only for the generated columns and the triggers. `down` drops the 9 triggers, then the 12 tables in reverse dependency order.
 - Sequelize models: declare the generated columns as read-only attributes (or leave them out) so inserts never write them.
 - `backend/src/utils/jwt.js` and `backend/env.example` (outside the schema, flagged for the build stage): `signRefreshToken` uses the fixed `JWT_REFRESH_EXPIRES_IN=7d`, but sessions last 12 h or 30 days, so it needs an `expiresAt` input; the access token needs `schoolId` for `req.user.schoolId` (AUTH-BR-35). New settings proposed: `AUTH_LOCK_THRESHOLD=5`, `AUTH_LOCK_MINUTES=5`, `TWO_STEP_CODE_SECRET`.
 - Decisions to record in `docs/DECISIONS.md` once approved: `school_key` generated column for per-school uniqueness with a NULL school; global system roles now, `school_id` on roles later; `sign_in_sessions` + `refresh_tokens` split; scope-matching composite FK on `user_roles`; `ON UPDATE RESTRICT` everywhere.

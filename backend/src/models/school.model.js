@@ -6,8 +6,8 @@ export const defineSchool = (sequelize) => {
     'School',
     {
       id: { type: DataTypes.INTEGER.UNSIGNED, autoIncrement: true, primaryKey: true },
-      slug: { type: DataTypes.STRING(63), allowNull: false, unique: 'uq_schools_slug' },
-      code: { type: DataTypes.STRING(10), allowNull: false, unique: 'uq_schools_code' },
+      slug: { type: DataTypes.STRING(63), allowNull: false },
+      code: { type: DataTypes.STRING(10), allowNull: false },
       name: { type: DataTypes.STRING(150), allowNull: false },
       shortName: { type: DataTypes.STRING(30), allowNull: false },
       logoPath: { type: DataTypes.STRING(255), allowNull: true },

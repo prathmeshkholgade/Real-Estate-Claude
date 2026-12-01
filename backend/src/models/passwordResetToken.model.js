@@ -1,4 +1,5 @@
 import { DataTypes } from 'sequelize';
+import { asciiChar } from './types.js';
 
 // Table: password_reset_tokens (migration 20261130120000): emailed single-use links, either a
 // password reset or a new account's first-password invitation. Hash only. The generated column
@@ -17,7 +18,7 @@ export const definePasswordResetToken = (sequelize) => {
         allowNull: false,
         defaultValue: 'reset',
       },
-      tokenHash: { type: DataTypes.CHAR(64), allowNull: false },
+      tokenHash: { type: asciiChar(64), allowNull: false },
       expiresAt: { type: DataTypes.DATE, allowNull: false },
       status: {
         type: DataTypes.ENUM(...PASSWORD_TOKEN_STATUSES),

@@ -7,7 +7,7 @@ export const definePermission = (sequelize) => {
     'Permission',
     {
       id: { type: DataTypes.INTEGER.UNSIGNED, autoIncrement: true, primaryKey: true },
-      code: { type: DataTypes.STRING(60), allowNull: false, unique: 'uq_permissions_code' },
+      code: { type: DataTypes.STRING(60), allowNull: false },
       description: { type: DataTypes.STRING(150), allowNull: false },
     },
     { tableName: 'permissions', underscored: true },

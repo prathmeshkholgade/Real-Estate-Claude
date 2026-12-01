@@ -1,4 +1,5 @@
 import { DataTypes, QueryTypes } from 'sequelize';
+import { asciiChar } from './types.js';
 
 // Table: users (migration 20261130120000): every account (DEC-003). schoolId is NULL only for a
 // super admin. The generated columns school_key and scope are not declared, so the model never
@@ -13,7 +14,7 @@ export const defineUser = (sequelize) => {
       email: { type: DataTypes.STRING(254), allowNull: true },
       staffId: { type: DataTypes.STRING(20), allowNull: true },
       mobile: { type: DataTypes.STRING(16), allowNull: true },
-      passwordHash: { type: DataTypes.CHAR(60), allowNull: true },
+      passwordHash: { type: asciiChar(60), allowNull: true },
       status: {
         type: DataTypes.ENUM('active', 'disabled'),
         allowNull: false,

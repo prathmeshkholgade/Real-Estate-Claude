@@ -6,7 +6,7 @@ export const defineRole = (sequelize) => {
     'Role',
     {
       id: { type: DataTypes.INTEGER.UNSIGNED, autoIncrement: true, primaryKey: true },
-      code: { type: DataTypes.STRING(40), allowNull: false, unique: 'uq_roles_code' },
+      code: { type: DataTypes.STRING(40), allowNull: false },
       name: { type: DataTypes.STRING(60), allowNull: false },
       scope: {
         type: DataTypes.ENUM('school', 'platform'),

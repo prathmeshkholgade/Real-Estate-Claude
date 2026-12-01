@@ -306,14 +306,43 @@ describe('auth schema: roles and permissions', () => {
       expect(roleCodes).toContain(roleCode);
       for (const p of granted) expect(permissionCodes).toContain(p);
     }
+    // Exact sets for every role (AUTH-TC-039 lists the admissions officer and teacher).
+    // Written out, so the test does not repeat the seeder's own filter.
+    const schoolPermissions = [
+      'users.view',
+      'users.create',
+      'users.edit',
+      'users.disable',
+      'users.assign_roles',
+      'roles.view',
+      'roles.manage',
+      'students.view',
+      'students.create',
+      'students.edit',
+      'students.import',
+      'students.manage_documents',
+      'students.allocate_class',
+      'students.promote',
+      'students.transfer',
+      'parents.view',
+      'parents.create',
+      'parents.edit',
+      'parents.unlink',
+      'parents.invite',
+    ];
+    expect(permissionCodes).toEqual(['schools.view', 'schools.manage', ...schoolPermissions]);
+    expect(seed.MATRIX.super_admin).toEqual(['schools.view', 'schools.manage']);
+    expect(seed.MATRIX.principal).toEqual(schoolPermissions);
+    expect(seed.MATRIX.school_admin).toEqual(schoolPermissions);
     expect(seed.MATRIX.office_staff).toEqual([]);
     expect(seed.MATRIX.accountant).toEqual([]);
-    expect(seed.MATRIX.admissions_officer).toEqual(
-      expect.arrayContaining(['parents.view', 'parents.create']),
-    );
-    expect(seed.MATRIX.admissions_officer).not.toContain('students.edit');
-    expect(seed.MATRIX.super_admin.every((p) => p.startsWith('schools.'))).toBe(true);
-    expect(seed.MATRIX.principal.some((p) => p.startsWith('schools.'))).toBe(false);
+    expect(seed.MATRIX.parent).toEqual([]);
+    expect(seed.MATRIX.student).toEqual([]);
+    // Admissions officers: of the parents permissions only view and create (DB-Q-16).
+    expect(seed.MATRIX.admissions_officer.filter((p) => p.startsWith('parents.'))).toEqual([
+      'parents.view',
+      'parents.create',
+    ]);
     const twoStep = seed.ROLES.filter((r) => r[4] === 1).map((r) => r[0]);
     expect(twoStep).toEqual(['super_admin', 'principal', 'school_admin']);
   });
@@ -541,6 +570,11 @@ describe('auth schema: review fixes', () => {
     expect(await errorOf(q('UPDATE users SET school_id = NULL WHERE id = ?', [u]))).toMatch(
       /trg_users_school_id_immutable/,
     );
+    // A super admin (no school) cannot be moved into a school either.
+    const root = await user({ email: 'root3@platform.example', mobile: '+916000000301' });
+    expect(await errorOf(q('UPDATE users SET school_id = ? WHERE id = ?', [a, root]))).toMatch(
+      /trg_users_school_id_immutable/,
+    );
     await q("UPDATE users SET full_name = 'Renamed' WHERE id = ?", [u]);
   });
 
@@ -626,16 +660,18 @@ describe('auth schema: review fixes', () => {
   });
 
   it('AUTH-TC-037 a permission code fits its column (module up to 30, action up to 29)', async () => {
+    const insert = (code) =>
+      q('INSERT INTO permissions (code, description) VALUES (?, ?)', [code, 'x']);
     const ok = `${'m'.repeat(30)}.${'a'.repeat(29)}`;
-    await q('INSERT INTO permissions (code, description) VALUES (?, ?)', [ok, 'x']);
-    expect(
-      await errorOf(
-        q('INSERT INTO permissions (code, description) VALUES (?, ?)', [
-          `${'n'.repeat(30)}.${'a'.repeat(30)}`,
-          'x',
-        ]),
-      ),
-    ).toMatch(/chk_permissions_code_format|Data too long/);
+    await insert(ok);
+    // Both refused codes are exactly 60 characters, so they fit `code`. A 30-character action can
+    // only be refused by the CHECK; a 31-character module is already refused by the generated
+    // column `module` (VARCHAR(30)), before the CHECK runs.
+    const longAction = `${'n'.repeat(29)}.${'a'.repeat(30)}`;
+    const longModule = `${'o'.repeat(31)}.${'a'.repeat(28)}`;
+    expect([longAction.length, longModule.length]).toEqual([60, 60]);
+    expect(await errorOf(insert(longAction))).toMatch(/chk_permissions_code_format/);
+    expect(await errorOf(insert(longModule))).toMatch(/Data too long for column 'module'/);
   });
 });
 
@@ -709,7 +745,24 @@ describe('auth schema: qa-review fixes', () => {
   it('AUTH-TC-040 the reference seeder writes the approved data and can run twice', async () => {
     // Commits reference data (roles, permissions, links) to the _test DB: the same rows `db:seed` writes.
     await seed.up(sequelize.getQueryInterface());
+    // The update branch: a changed role name and permission description are restored on re-run.
+    await sequelize.query(
+      "UPDATE roles SET name = 'Changed', is_staff_role = 0 WHERE code = 'teacher'",
+    );
+    await sequelize.query(
+      "UPDATE permissions SET description = 'Changed' WHERE code = 'students.view'",
+    );
     await seed.up(sequelize.getQueryInterface());
+    const [[teacher]] = await sequelize.query(
+      "SELECT name, is_staff_role FROM roles WHERE code = 'teacher'",
+    );
+    expect(teacher).toEqual({ name: 'Teacher', is_staff_role: 1 });
+    const [[studentsView]] = await sequelize.query(
+      "SELECT description FROM permissions WHERE code = 'students.view'",
+    );
+    expect(studentsView.description).toBe(
+      seed.PERMISSIONS.find(([code]) => code === 'students.view')[1],
+    );
     const roleCodes = seed.ROLES.map(([code]) => code);
     const permissionCodes = seed.PERMISSIONS.map(([code]) => code);
     const [[counts]] = await sequelize.query(
@@ -729,5 +782,331 @@ describe('auth schema: qa-review fixes', () => {
     const byRole = Object.fromEntries(rows.map((r) => [r.code, Number(r.n)]));
     for (const [code, granted] of Object.entries(seed.MATRIX))
       expect(byRole[code]).toBe(granted.length);
+  });
+});
+
+// Second review (db-architect + qa-reviewer, 2026-12-01): school-isolation triggers and the
+// constraints that had no test yet. AUTH-TC-041..052.
+describe('auth schema: isolation triggers and remaining constraints', () => {
+  const hash = (c) => c.repeat(64);
+  const session = (userId) =>
+    insertId(
+      `INSERT INTO sign_in_sessions (user_id, expires_at, ip_address)
+       VALUES (?, UTC_TIMESTAMP() + INTERVAL 12 HOUR, '127.0.0.1')`,
+      [userId],
+    );
+  const refreshToken = (sessionId, h, jti) =>
+    insertId(
+      `INSERT INTO refresh_tokens (sign_in_session_id, token_hash, jti, expires_at)
+       VALUES (?, ?, ?, UTC_TIMESTAMP() + INTERVAL 12 HOUR)`,
+      [sessionId, h, jti],
+    );
+  const challenge = (userId, h) =>
+    insertId(
+      `INSERT INTO login_challenges (user_id, token_hash, code_hash, code_sent_at, code_expires_at,
+         expires_at)
+       VALUES (?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP() + INTERVAL 5 MINUTE,
+         UTC_TIMESTAMP() + INTERVAL 15 MINUTE)`,
+      [userId, h, h],
+    );
+  const link = (userId, h, requestedBy = null, purpose = 'invitation') =>
+    insertId(
+      `INSERT INTO password_reset_tokens (user_id, purpose, token_hash, expires_at, requested_ip,
+         requested_by_user_id)
+       VALUES (?, ?, ?, UTC_TIMESTAMP() + INTERVAL 72 HOUR, '127.0.0.1', ?)`,
+      [userId, purpose, h, requestedBy],
+    );
+  const event = (userId, schoolId, type = 'login_succeeded') =>
+    insertId(
+      `INSERT INTO auth_events (event_type, user_id, school_id, ip_address)
+       VALUES (?, ?, ?, '127.0.0.1')`,
+      [type, userId, schoolId],
+    );
+
+  it('AUTH-TC-041 an academic session can never move to another school', async () => {
+    const a = await school();
+    const b = await school();
+    const id = await insertId(
+      `INSERT INTO academic_sessions (school_id, name, starts_on, ends_on)
+       VALUES (?, '2026–2027', '2026-04-01', '2027-03-31')`,
+      [a],
+    );
+    expect(
+      await errorOf(q('UPDATE academic_sessions SET school_id = ? WHERE id = ?', [b, id])),
+    ).toMatch(/trg_academic_sessions_school_id_immutable/);
+    await q('UPDATE academic_sessions SET is_current = 1 WHERE id = ?', [id]);
+  });
+
+  it('AUTH-TC-042 an invitation is sent by an account of the same school (or a super admin) and never re-pointed', async () => {
+    const a = await school();
+    const b = await school();
+    const invited = await user({ school_id: a, email: 'new@example.com' });
+    const otherInvited = await user({ school_id: a, email: 'new2@example.com' });
+    const adminA = await user({ school_id: a, email: 'admin-a@example.com' });
+    const adminB = await user({ school_id: b, email: 'admin-b@example.com' });
+    const root = await user({ email: 'root4@platform.example', mobile: '+916000000600' });
+
+    expect(await errorOf(link(invited, hash('1'), adminB))).toMatch(
+      /trg_password_reset_tokens_same_school/,
+    );
+    const l1 = await link(invited, hash('2'), adminA);
+    const l2 = await link(otherInvited, hash('3'), root);
+    await link(adminB, hash('4'), null, 'reset');
+
+    expect(
+      await errorOf(q('UPDATE password_reset_tokens SET user_id = ? WHERE id = ?', [adminB, l1])),
+    ).toMatch(/trg_password_reset_tokens_owner_immutable/);
+    expect(
+      await errorOf(
+        q('UPDATE password_reset_tokens SET requested_by_user_id = ? WHERE id = ?', [adminB, l2]),
+      ),
+    ).toMatch(/trg_password_reset_tokens_owner_immutable/);
+    // Ending a link (the normal update) still works.
+    await q(
+      "UPDATE password_reset_tokens SET status = 'used', ended_at = UTC_TIMESTAMP() WHERE id = ?",
+      [l1],
+    );
+  });
+
+  it('AUTH-TC-043 a security event carries its account school and can never be changed', async () => {
+    const a = await school();
+    const b = await school();
+    const staff = await user({ school_id: a, email: 'ev@example.com' });
+    const root = await user({ email: 'root5@platform.example', mobile: '+916000000700' });
+
+    await event(staff, a);
+    await event(root, null);
+    await event(null, b, 'login_failed'); // unknown identifier at school B
+    expect(await errorOf(event(staff, b))).toMatch(/trg_auth_events_same_school/);
+    expect(await errorOf(event(staff, null))).toMatch(/trg_auth_events_same_school/);
+    expect(await errorOf(event(root, a))).toMatch(/trg_auth_events_same_school/);
+
+    const id = await event(staff, a, 'logout');
+    expect(
+      await errorOf(q("UPDATE auth_events SET event_type = 'login_failed' WHERE id = ?", [id])),
+    ).toMatch(/trg_auth_events_append_only/);
+    expect(await errorOf(q('UPDATE auth_events SET school_id = ? WHERE id = ?', [b, id]))).toMatch(
+      /trg_auth_events_append_only/,
+    );
+    // The purge deletes rows; deleting is allowed.
+    await q('DELETE FROM auth_events WHERE id = ?', [id]);
+  });
+
+  it('AUTH-TC-044 sessions, refresh tokens and two-step attempts never change account or session', async () => {
+    const a = await school();
+    const b = await school();
+    const u = await user({ school_id: a, email: 'mine@example.com', mobile: '+916000000800' });
+    const other = await user({ school_id: b, email: 'theirs@example.com' });
+    const s1 = await session(u);
+    const s2 = await session(other);
+    const rt = await refreshToken(s1, hash('a'), '00000000-0000-4000-8000-000000000201');
+    const c = await challenge(u, hash('b'));
+
+    expect(
+      await errorOf(q('UPDATE sign_in_sessions SET user_id = ? WHERE id = ?', [other, s1])),
+    ).toMatch(/trg_sign_in_sessions_user_id_immutable/);
+    expect(
+      await errorOf(q('UPDATE refresh_tokens SET sign_in_session_id = ? WHERE id = ?', [s2, rt])),
+    ).toMatch(/trg_refresh_tokens_sign_in_session_id_immutable/);
+    expect(
+      await errorOf(q('UPDATE login_challenges SET user_id = ? WHERE id = ?', [other, c])),
+    ).toMatch(/trg_login_challenges_user_id_immutable/);
+    // The normal updates still work.
+    await q(
+      "UPDATE sign_in_sessions SET revoked_at = UTC_TIMESTAMP(), revoke_reason = 'logout' WHERE id = ?",
+      [s1],
+    );
+    await q('UPDATE refresh_tokens SET used_at = UTC_TIMESTAMP() WHERE id = ?', [rt]);
+    await q('UPDATE login_challenges SET wrong_code_count = 1 WHERE id = ?', [c]);
+  });
+
+  it('AUTH-TC-045 the migration creates exactly the 25 CHECK constraints and the 9 triggers', async () => {
+    const [checks] = await q(
+      `SELECT COUNT(*) AS n FROM information_schema.TABLE_CONSTRAINTS
+       WHERE TABLE_SCHEMA = DATABASE() AND CONSTRAINT_TYPE = 'CHECK'`,
+    );
+    expect(Number(checks[0].n)).toBe(25);
+    const [triggers] = await q(
+      `SELECT TRIGGER_NAME AS name, ACTION_TIMING AS timing, EVENT_MANIPULATION AS event,
+              EVENT_OBJECT_TABLE AS tbl
+       FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() ORDER BY TRIGGER_NAME`,
+    );
+    expect(triggers.map((r) => `${r.name} ${r.timing} ${r.event} ${r.tbl}`)).toEqual([
+      'trg_academic_sessions_school_id_immutable BEFORE UPDATE academic_sessions',
+      'trg_auth_events_append_only BEFORE UPDATE auth_events',
+      'trg_auth_events_same_school BEFORE INSERT auth_events',
+      'trg_login_challenges_user_id_immutable BEFORE UPDATE login_challenges',
+      'trg_password_reset_tokens_owner_immutable BEFORE UPDATE password_reset_tokens',
+      'trg_password_reset_tokens_same_school BEFORE INSERT password_reset_tokens',
+      'trg_refresh_tokens_sign_in_session_id_immutable BEFORE UPDATE refresh_tokens',
+      'trg_sign_in_sessions_user_id_immutable BEFORE UPDATE sign_in_sessions',
+      'trg_users_school_id_immutable BEFORE UPDATE users',
+    ]);
+  });
+
+  it('AUTH-TC-046 sessions, two-step attempts, codes and links must expire after they start', async () => {
+    const a = await school();
+    const u = await user({ school_id: a, email: 'exp@example.com', mobile: '+916000000900' });
+    expect(
+      await errorOf(
+        q(
+          `INSERT INTO sign_in_sessions (user_id, expires_at, ip_address, created_at)
+           VALUES (?, '2026-01-01 00:00:00', '127.0.0.1', '2026-01-01 00:00:00')`,
+          [u],
+        ),
+      ),
+    ).toMatch(/chk_sign_in_sessions_expiry/);
+    expect(
+      await errorOf(
+        q(
+          `INSERT INTO login_challenges (user_id, token_hash, code_hash, code_sent_at,
+             code_expires_at, expires_at)
+           VALUES (?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP() + INTERVAL 15 MINUTE)`,
+          [u, hash('c'), hash('c')],
+        ),
+      ),
+    ).toMatch(/chk_login_challenges_code_expiry/);
+    expect(
+      await errorOf(
+        q(
+          `INSERT INTO login_challenges (user_id, token_hash, code_hash, code_sent_at,
+             code_expires_at, expires_at, created_at)
+           VALUES (?, ?, ?, '2026-01-01 00:00:00', '2026-01-01 00:05:00', '2026-01-01 00:00:00',
+             '2026-01-01 00:00:00')`,
+          [u, hash('d'), hash('d')],
+        ),
+      ),
+    ).toMatch(/chk_login_challenges_expiry/);
+    expect(
+      await errorOf(
+        q(
+          `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, requested_ip,
+             created_at)
+           VALUES (?, ?, '2026-01-01 00:00:00', '127.0.0.1', '2026-01-01 00:00:00')`,
+          [u, hash('e')],
+        ),
+      ),
+    ).toMatch(/chk_password_reset_tokens_expiry/);
+  });
+
+  it('AUTH-TC-047 role codes follow their pattern and www / api are reserved slugs', async () => {
+    expect(
+      await errorOf(
+        q(
+          "INSERT INTO roles (code, name, scope, is_staff_role) VALUES ('Bad-Role', 'x', 'school', 1)",
+        ),
+      ),
+    ).toMatch(/chk_roles_code_format/);
+    expect(await errorOf(school('www', 'WWW'))).toMatch(/chk_schools_slug_reserved/);
+    expect(await errorOf(school('api', 'API'))).toMatch(/chk_schools_slug_reserved/);
+  });
+
+  it('AUTH-TC-048 refresh token ids, two-step token hashes and link token hashes are unique', async () => {
+    const a = await school();
+    const u = await user({ school_id: a, email: 'uq@example.com', mobile: '+916000001000' });
+    const v = await user({ school_id: a, email: 'uq2@example.com' });
+    const s = await session(u);
+    await refreshToken(s, hash('1'), '00000000-0000-4000-8000-000000000301');
+    expect(
+      await errorOf(refreshToken(s, hash('2'), '00000000-0000-4000-8000-000000000301')),
+    ).toMatch(/uq_refresh_tokens_jti/);
+    await challenge(u, hash('3'));
+    expect(await errorOf(challenge(v, hash('3')))).toMatch(/uq_login_challenges_token_hash/);
+    await link(u, hash('4'), null, 'reset');
+    expect(await errorOf(link(v, hash('4'), null, 'reset'))).toMatch(
+      /uq_password_reset_tokens_token_hash/,
+    );
+  });
+
+  it('AUTH-TC-049 two super admins cannot share a mobile (platform key 0)', async () => {
+    await user({ email: 'root6@platform.example', mobile: '+916000001100' });
+    expect(
+      await errorOf(user({ email: 'root7@platform.example', mobile: '+916000001100' })),
+    ).toMatch(/uq_users_school_key_mobile/);
+  });
+
+  it('AUTH-TC-050 a school with sessions or events cannot be deleted; permission links go with their role or permission', async () => {
+    const a = await school();
+    await q(
+      `INSERT INTO academic_sessions (school_id, name, starts_on, ends_on)
+       VALUES (?, '2026–2027', '2026-04-01', '2027-03-31')`,
+      [a],
+    );
+    expect(await errorOf(q('DELETE FROM schools WHERE id = ?', [a]))).toMatch(
+      /fk_academic_sessions_school/,
+    );
+    const b = await school();
+    await event(null, b, 'login_failed');
+    expect(await errorOf(q('DELETE FROM schools WHERE id = ?', [b]))).toMatch(
+      /fk_auth_events_school/,
+    );
+
+    const r = await role('test_link_role', 'school');
+    const p1 = await insertId(
+      "INSERT INTO permissions (code, description) VALUES ('testlink.one', 'x')",
+    );
+    const p2 = await insertId(
+      "INSERT INTO permissions (code, description) VALUES ('testlink.two', 'x')",
+    );
+    await q('INSERT INTO role_permissions (role_id, permission_id) VALUES (?, ?), (?, ?)', [
+      r,
+      p1,
+      r,
+      p2,
+    ]);
+    const links = async () => {
+      const [[row]] = await q('SELECT COUNT(*) AS n FROM role_permissions WHERE role_id = ?', [r]);
+      return Number(row.n);
+    };
+    await q('DELETE FROM permissions WHERE id = ?', [p1]);
+    expect(await links()).toBe(1);
+    await q('DELETE FROM roles WHERE id = ?', [r]);
+    expect(await links()).toBe(0);
+  });
+
+  it('AUTH-TC-051 an unknown security event type is refused', async () => {
+    expect(await errorOf(event(null, null, 'password_guessed'))).toMatch(
+      /event_type|Data truncated/,
+    );
+  });
+
+  it('AUTH-TC-053 school codes, role codes and permission codes are unique', async () => {
+    await school('unique-a', 'UQA');
+    expect(await errorOf(school('unique-b', 'UQA'))).toMatch(/uq_schools_code/);
+    await role('test_unique_role', 'school');
+    expect(await errorOf(role('test_unique_role', 'school'))).toMatch(/uq_roles_code/);
+    const permission = () =>
+      q("INSERT INTO permissions (code, description) VALUES ('testuq.same', 'x')");
+    await permission();
+    expect(await errorOf(permission())).toMatch(/uq_permissions_code/);
+  });
+
+  it('AUTH-TC-052 every ENUM in the models equals the ENUM in the database', async () => {
+    const [columns] = await q(
+      `SELECT TABLE_NAME AS tbl, COLUMN_NAME AS col, COLUMN_TYPE AS type
+       FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND DATA_TYPE = 'enum'`,
+    );
+    const dbEnums = Object.fromEntries(
+      columns.map((c) => [
+        `${c.tbl}.${c.col}`,
+        [...c.type.matchAll(/'([^']*)'/g)].map((m) => m[1]),
+      ]),
+    );
+    const modelEnums = {};
+    for (const model of Object.values(models)) {
+      for (const attribute of Object.values(model.getAttributes())) {
+        if (attribute.type?.key === 'ENUM') {
+          modelEnums[`${model.getTableName()}.${attribute.field}`] = attribute.values;
+        }
+      }
+    }
+    // Every ENUM column except the generated users.scope is declared in a model.
+    expect(Object.keys(modelEnums).sort()).toEqual(
+      Object.keys(dbEnums)
+        .filter((key) => key !== 'users.scope')
+        .sort(),
+    );
+    for (const [key, values] of Object.entries(modelEnums)) expect(values).toEqual(dbEnums[key]);
   });
 });

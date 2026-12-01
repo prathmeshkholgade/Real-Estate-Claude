@@ -1,4 +1,5 @@
 import { DataTypes } from 'sequelize';
+import { asciiChar } from './types.js';
 
 // Table: login_challenges (migration 20261130120000): one two-step attempt. codeHash is an
 // HMAC-SHA-256 of the latest code with a server secret; tokenHash is the hash of the challenge
@@ -12,8 +13,8 @@ export const defineLoginChallenge = (sequelize) => {
     {
       id: { type: DataTypes.INTEGER.UNSIGNED, autoIncrement: true, primaryKey: true },
       userId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
-      tokenHash: { type: DataTypes.CHAR(64), allowNull: false },
-      codeHash: { type: DataTypes.CHAR(64), allowNull: false },
+      tokenHash: { type: asciiChar(64), allowNull: false },
+      codeHash: { type: asciiChar(64), allowNull: false },
       codeSentAt: { type: DataTypes.DATE, allowNull: false },
       codeExpiresAt: { type: DataTypes.DATE, allowNull: false },
       wrongCodeCount: { type: DataTypes.TINYINT.UNSIGNED, allowNull: false, defaultValue: 0 },

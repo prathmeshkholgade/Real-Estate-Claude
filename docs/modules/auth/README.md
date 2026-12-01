@@ -55,7 +55,7 @@ Users: every staff role (principal, school admin, office staff, admissions offic
 Login and accounts
 
 - AUTH-BR-01: An account belongs to exactly one school, except a super admin account, which belongs to none (DEC-002).
-- AUTH-BR-02: Email is unique per school, and staff ID is unique per school. A super admin's email is unique among super admins. Both are compared ignoring upper and lower case (email is stored lower-case).
+- AUTH-BR-02: Email is unique per school, and staff ID is unique per school. A super admin's email is unique among super admins. Both are compared ignoring upper and lower case (email is stored lower-case). A mobile number is unique per school among accounts, and among super admins (developer, 2026-11-30, DB-Q-06).
 - AUTH-BR-03: A staff member logs in with their email or staff ID plus password (V-LOG-01, V-LOG-02: both required). If the identifier contains "@" it is treated as an email, otherwise as a staff ID.
 - AUTH-BR-04: Error messages never say which part was wrong: "That email and password don't match" (BR-LOG-05). An unknown identifier gives the same message as a wrong password.
 - AUTH-BR-05: Only accounts with at least one staff role (principal, school_admin, office_staff, admissions_officer, accountant, teacher) can log in on a school portal. Only super_admin can log in on the platform portal. Anyone else who gives the right password sees: "This portal is for school staff. Please use the {school short name} parent app." (developer, Q15).
@@ -100,7 +100,7 @@ Schools and branding
 
 - AUTH-BR-29: A school is found by its subdomain slug (for example `greenfield`). An unknown or inactive school cannot be logged into.
 - AUTH-BR-30: Each school stores its name, short name, logo, primary colour, portal description, access note and time zone. The login page reads them through a public endpoint that returns nothing else (INT-LOG-02; developer, Q9).
-- AUTH-BR-31: A school has academic sessions (for example 2026–2027). Exactly one is current, and the login page shows it (developer, Q9).
+- AUTH-BR-31: A school has academic sessions (for example 2026–2027). At most one is current, and the login page shows it; a new school may have none yet, and then the login page shows no session label (developer, Q9; DB-Q-05).
 
 Authorization
 
