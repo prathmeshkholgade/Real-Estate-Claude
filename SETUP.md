@@ -255,7 +255,7 @@ Claude ticks these as each step is done.
 - [x] Step 2a: backend and frontend stack chosen by the developer, recorded, rules and skills updated
 - [x] Step 2b: foundation on `main` (shared, backend, frontend, e2e, tests), `testing` branch created
 - [x] Step 3: `feature/auth` worktree created from `testing`
-- [ ] Step 4: whole-project ERD and auth database designed, reviewed (db-architect + qa-reviewer) and migrations tested
+- [x] Step 4: whole-project ERD and auth database designed, reviewed (db-architect + qa-reviewer) and migrations tested
 - [ ] Step 5: authentication and authorization built and reviewed, one ticket at a time
 - [ ] Step 6a: auth ready to merge (all checks pass, `feature/auth` pushed)
 - [ ] Step 6b: auth merged into `testing` and tested; parallel modules can start

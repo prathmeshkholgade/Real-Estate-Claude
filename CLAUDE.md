@@ -2,7 +2,7 @@
 
 ## Purpose
 
-[Project name and one-line purpose: fill in from `docs/PROJECT.md`.] This file is the entry point for project-wide instructions. Read the relevant files under `.claude/rules/` and `docs/` before making substantial changes.
+School management platform: many schools, each on its own subdomain and branding, where staff manage students and parents by role (see `docs/PROJECT.md`; the repository and packages keep the name `real-estate`). This file is the entry point for project-wide instructions. Read the relevant files under `.claude/rules/` and `docs/` before making substantial changes.
 
 ## Project setup
 
@@ -36,6 +36,7 @@ Confirmed by the developer on 2026-11-30 with no changes from the default (see `
 - `npm run check`: tests, lint, `prettier --check` and build in one go (run before every commit)
 - DB: `npm run db:migrate -w backend`, `npm run db:seed -w backend`, `npm run migration:new -w backend -- <name>` (rename the generated file to `.cjs`)
 - DB, more: `npm run db:create -w backend` (dev database), `npm run db:migrate:test -w backend`, `npm run db:migrate:status -w backend`
+- Seeds: `npm run db:seed -w backend` seeds reference data only (roles, permissions; every environment). Synthetic sample data (never production): `npm run db:seed:sample -w backend` after `db:seed`, undo with `npm run db:seed:sample:undo -w backend`. It writes only to the `*_test` database or to the database named in `SAMPLE_SEED_DATABASE` in `backend/.env`.
 
 ## First actions
 

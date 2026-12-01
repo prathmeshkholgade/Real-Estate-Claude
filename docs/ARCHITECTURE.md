@@ -112,5 +112,7 @@ Module worktrees use the next free row in `docs/execution/README.md`.
 - One source of truth for validation and messages: `shared/`.
 - Database changes only through `.cjs` migrations; never `sync({ force/alter })`.
 - MySQL 8.0.16+ only (CHECK constraints); MariaDB and 5.7 refused at startup.
+- Database account for migrations: The auth migration `20261130120006-create-users.cjs` creates the trigger `trg_users_school_id_immutable`. With binary logging on (the MySQL 8 default), the account that runs migrations needs the `TRIGGER` privilege and either `SUPER` (or `SET_USER_ID`/`SYSTEM_USER` for a different DEFINER) or the server setting `log_bin_trust_function_creators=1`; managed MySQL services often require the setting. The trigger runs as its DEFINER (the migration account): never drop that account, or every `UPDATE users` fails. Verified only with `root` on the local test server (2026-12-01).
+- Server time zone: Sequelize sets `+00:00` per connection; rows written by other clients must use UTC, or run the server with `default-time-zone='+00:00'`.
 - Tokens never in localStorage, responses (refresh token) or logs.
 - Uploaded files stored outside `src/` with random names, never served statically.

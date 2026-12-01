@@ -1,0 +1,34 @@
+import { DataTypes } from 'sequelize';
+
+// Table: roles (migration 20261130120003). Global system roles, seeded (AUTH-BR-32).
+export const defineRole = (sequelize) => {
+  const Role = sequelize.define(
+    'Role',
+    {
+      id: { type: DataTypes.INTEGER.UNSIGNED, autoIncrement: true, primaryKey: true },
+      code: { type: DataTypes.STRING(40), allowNull: false, unique: 'uq_roles_code' },
+      name: { type: DataTypes.STRING(60), allowNull: false },
+      scope: {
+        type: DataTypes.ENUM('school', 'platform'),
+        allowNull: false,
+        defaultValue: 'school',
+      },
+      isStaffRole: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      requiresTwoStep: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      isSystem: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+    },
+    { tableName: 'roles', underscored: true },
+  );
+
+  Role.associate = (models) => {
+    Role.belongsToMany(models.Permission, {
+      through: models.RolePermission,
+      foreignKey: 'roleId',
+      otherKey: 'permissionId',
+      as: 'permissions',
+    });
+    Role.hasMany(models.UserRole, { foreignKey: 'roleId', as: 'userRoles' });
+  };
+
+  return Role;
+};

@@ -1,0 +1,188 @@
+# auth: authentication and authorization
+
+Prefix `AUTH`. Branch `feature/auth`. Board: [docs/execution/auth/](../../execution/auth/README.md). Figma: [figma.md](figma.md). Database: [db.md](db.md).
+
+Sources: Figma section "Log in flow" (306:23601: 00 Cover, Flow, Connections, 99 Spec, AD-LOG-01, AD-LOG-02 and their annotations), and the developer's answers on 2026-11-30 (grilling rounds 1 and 2). Figma IDs (V-LOG-, BR-LOG-, INT-LOG-) are kept so rules can be traced. Where the developer changed a Figma rule, it says so.
+
+## Purpose and users
+
+Staff of a school sign in safely to their school's own branded portal. Admin roles prove who they are with a second step (an SMS code). Every other module then knows who is signed in, at which school, and what their role allows. The super admin signs in on a separate platform portal.
+
+Users: every staff role (principal, school admin, office staff, admissions officer, accountant, teacher) and the super admin. Parents and students get accounts and roles now, but they do not sign in on the web.
+
+## Scope
+
+### In scope
+
+- Schools and their branding (name, logo, colours, texts), readable without signing in, so the login page shows the right school (INT-LOG-02). Academic sessions per school (for the "session 2026–2027" label).
+- Login with email or staff ID and password on the school portal (AD-LOG-01).
+- Two-step verification by 6-digit SMS code for admin roles (AD-LOG-02).
+- Account lockout after wrong passwords (Locked state).
+- "Keep me logged in".
+- Access and refresh tokens: refresh rotation, reuse detection, logout.
+- Forgot password and reset password by email link.
+- Account status: active or disabled.
+- Roles and module-based permissions for every role, seeded from the start; `authenticate`, `authorize(...roles)` and permission checks for other modules (INT-LOG-03).
+- A security event log.
+- Super admin login on the platform portal (always with two-step verification, BR-LOG-03).
+- An SMS sender and an email sender behind small interfaces. In development and tests they write to the server log.
+
+### Out of scope
+
+- Public sign-up and email verification (no sign-up; accounts come from school administrators).
+- Screens for managing users and roles (the "User management" and "Roles & permissions" modules, later). This module provides the tables, the seeder and the authorization contract.
+- Editing branding (School settings module, later).
+- Parent and student sign-in (mobile apps, later; BR-PAR-03: phone number as identity, assumed in Figma).
+- Choosing a real SMS or email provider.
+- Trusted devices: admin roles enter a code at every new login.
+
+## User workflows
+
+1. **See the school's login page.** The browser opens `<school>.<domain>/login`. The page loads that school's branding through a public endpoint and shows its logo, name, portal description, access note and current academic session (INT-LOG-02). An unknown subdomain shows a "school not found" page.
+2. **Log in (non-admin staff).** The staff member enters their email or staff ID and password, may tick "Keep me logged in", and chooses Log in (AD-LOG-01 / Loading). If both are right, the account is active and the role is a staff role, they are signed in and the Home page opens (placeholder for the Dashboard, AD-DSH-01; INT-LOG-01).
+3. **Log in (admin role).** As in workflow 2, but after the right password a 6-digit code is sent by SMS to the account's mobile, and the two-step screen opens (AD-LOG-02 / Default). The person types the code and chooses Verify code (/ Verifying). If it is right, they are signed in (/ Success) and the Home page opens.
+4. **Wrong password.** The page shows "That email and password don't match" without saying which one was wrong (BR-LOG-05; AD-LOG-01 / Error). After 5 wrong passwords in a row the account locks for 5 minutes, and the page says when to try again (AD-LOG-01 / Locked).
+5. **Two-step problems.** A wrong code shows how many tries are left (AD-LOG-02 / Wrong code). After 3 wrong codes the attempt ends and the person goes back to login. An expired code (after 5 minutes) asks them to resend (/ Code expired). Resend is possible 30 s after the last SMS (/ Resend); a new code makes all older codes stop working.
+6. **Blocked from the web.** A disabled account, or an account with no staff role, gets a clear message. It is shown only after the right password.
+7. **Stay signed in.** While the person uses the app, the frontend renews the access token silently with the refresh cookie. A sign-in session lasts until the browser closes (at most 12 hours), or 30 days with "Keep me logged in".
+8. **Log out.** Ends the sign-in session on this device and goes back to the login page.
+9. **Forgot password.** "Forgot password?" asks for the email or staff ID and always answers the same way. If an active account exists, a single-use reset link is emailed. The link opens "Set a new password". After the reset, the account unlocks and every sign-in session of that account ends.
+10. **Super admin.** On `admin.<domain>`, the super admin logs in with email and password, then always with an SMS code.
+11. **Other modules check access.** Each API route requires a signed-in account (`authenticate`) and a role or permission (`authorize`). Every query is limited to the account's own school.
+
+## Business rules
+
+Login and accounts
+
+- AUTH-BR-01: An account belongs to exactly one school, except a super admin account, which belongs to none (DEC-002).
+- AUTH-BR-02: Email is unique per school, and staff ID is unique per school. A super admin's email is unique among super admins. Both are compared ignoring upper and lower case (email is stored lower-case).
+- AUTH-BR-03: A staff member logs in with their email or staff ID plus password (V-LOG-01, V-LOG-02: both required). If the identifier contains "@" it is treated as an email, otherwise as a staff ID.
+- AUTH-BR-04: Error messages never say which part was wrong: "That email and password don't match" (BR-LOG-05). An unknown identifier gives the same message as a wrong password.
+- AUTH-BR-05: Only accounts with at least one staff role (principal, school_admin, office_staff, admissions_officer, accountant, teacher) can log in on a school portal. Only super_admin can log in on the platform portal. Anyone else who gives the right password sees: "This portal is for school staff. Please use the {school short name} parent app." (developer, Q15).
+- AUTH-BR-06: Account status is `active` (can log in) or `disabled` (cannot log in). After the right password, a disabled account sees: "Your account is disabled. Contact your school's system administrator." (developer, Q12, Q21).
+- AUTH-BR-38: A new staff account is created without a password. Its owner sets the first password through a single-use invitation link sent to the account's email (stored hashed, like a reset link; developer, 2026-11-30). Until then the account cannot pass the password step.
+- AUTH-BR-07: Passwords are 8 to 72 characters with at least one letter and one number (developer, Q13). They are stored only as bcrypt hashes.
+
+Lockout (changed from Figma: 5 minutes instead of 15; see AUTH-Q-001)
+
+- AUTH-BR-08: 5 wrong passwords in a row lock the account for 5 minutes (V-LOG-03, BR-LOG-01; duration per developer, Q5). The lock length is a setting, not a code constant.
+- AUTH-BR-09: A correct login resets the count. A password reset unlocks the account at once ("reset your password to unlock now").
+- AUTH-BR-10: While the account is locked, every login attempt (even with the right password) shows the Locked message with the time it unlocks, in the school's time zone (for example "Try again at 10:45 AM"). Attempts during the lock do not extend it.
+- AUTH-BR-11: Wrong verification codes do not count toward the password lock (developer, Q5).
+
+Two-step verification
+
+- AUTH-BR-12: Accounts with an admin role (super_admin, principal, school_admin) must pass two-step verification at every new login, whether or not "Keep me logged in" was ticked, and whether or not they logged in before on that device (BR-LOG-03, BR-LOG-06; developer, Q7). Refreshing an existing sign-in session does not ask for a code.
+- AUTH-BR-13: An account with an admin role must have a mobile number. If it has none, the login is refused with a message to contact the system administrator, and a security event is recorded.
+- AUTH-BR-14: The code is 6 digits, works for 5 minutes, is single-use, and is stored only as a hash (V-LOG-04, BR-LOG-04; developer, Q6).
+- AUTH-BR-15: 3 wrong codes end the login attempt, and the person goes back to the login page (V-LOG-04, marked "assumed" in Figma and accepted). The screen shows the tries left ("You have 2 tries left").
+- AUTH-BR-16: Resend becomes possible 30 s after the last SMS (BR-LOG-04), with at most 5 resends per login attempt (developer, Q6). A new code makes every older code of that attempt stop working.
+- AUTH-BR-17: A login attempt that waits for a code expires 15 minutes after the password step (assumption, reversible). After that the person starts again at the login page.
+- AUTH-BR-18: The SMS goes to the account's mobile, shown masked on the screen (`+91 98450 ••••5`). For now the SMS is not sent: in development and tests the code is written to the server log. A real provider is connected later (developer, Q6).
+
+Sign-in sessions and tokens
+
+- AUTH-BR-19: A successful login gives a short-lived access token (15 minutes, `JWT_ACCESS_EXPIRES_IN`) and a refresh token in an httpOnly cookie. Only a hash of the refresh token is stored.
+- AUTH-BR-20: "Keep me logged in" unticked: the refresh cookie lasts only until the browser closes, and the sign-in session ends after 12 hours at most. Ticked: the cookie and the session last 30 days (developer, Q16).
+- AUTH-BR-21: Every refresh replaces the refresh token. Using an already-replaced token is treated as theft: every token of that sign-in session's chain is revoked and a security event is recorded. A person may be signed in on several devices at once.
+- AUTH-BR-22: Logout revokes the current sign-in session only. A password reset or change, disabling the account, or removing all of its staff roles revokes every sign-in session of the account.
+- AUTH-BR-23: Refreshing fails if the account was disabled or lost its staff roles since the last refresh.
+
+Forgot and reset password
+
+- AUTH-BR-24: "Forgot password?" accepts an email or staff ID. It always answers "If an account exists, we've sent a reset link to its email address", whether or not one exists (developer, Q17).
+- AUTH-BR-25: A reset link is sent only for an active account with a staff or super admin role. It works once, expires after 30 minutes, and only a hash of its token is stored. Asking again makes earlier links stop working.
+- AUTH-BR-26: At most 3 reset requests per hour per account, plus the per-IP rate limit on sign-in routes.
+- AUTH-BR-27: The new password follows AUTH-BR-07, must differ from the current one, and must be typed twice to confirm. After the reset the account unlocks (AUTH-BR-09) and every sign-in session ends (AUTH-BR-22).
+- AUTH-BR-28: Every staff account has an email address, so a person who logs in with staff ID can still reset. For now the email is not sent: in development and tests the reset link is written to the server log (developer, Q18).
+
+Schools and branding
+
+- AUTH-BR-29: A school is found by its subdomain slug (for example `greenfield`). An unknown or inactive school cannot be logged into.
+- AUTH-BR-30: Each school stores its name, short name, logo, primary colour, portal description, access note and time zone. The login page reads them through a public endpoint that returns nothing else (INT-LOG-02; developer, Q9).
+- AUTH-BR-31: A school has academic sessions (for example 2026–2027). Exactly one is current, and the login page shows it (developer, Q9).
+
+Authorization
+
+- AUTH-BR-32: These roles exist from the start: super_admin, principal, school_admin, office_staff, admissions_officer, accountant, teacher, parent, student (developer, Q4). An account may hold several roles at its school.
+- AUTH-BR-33: Permissions are named `<module>.<action>` (for example `students.view`, `parents.unlink`). Roles get permissions through a role–permission link. Seeded defaults follow the Figma role notes (BR-STU-03, BR-STU-04, Students and Parents "Roles" lines), and the full list is approved in stage 3 (developer, Q23).
+- AUTH-BR-34: The role decides which modules and sidebar items are visible (INT-LOG-03). The API enforces every permission; the frontend only hides what is not allowed.
+- AUTH-BR-35: Every query on school-owned data is limited to the signed-in account's school, which is taken from the token, never from the request. Teachers seeing only their own classes (BR-STU-04), and parents and students seeing only their own records (BR-STU-03), are checked in each module's services, not by permissions.
+
+Security log and limits
+
+- AUTH-BR-36: Security events are recorded: login success, login failure, account locked, code sent, code wrong, code passed, attempt ended, logout, refresh token reuse, reset requested, reset done, login refused (disabled, not staff, no mobile). Each event stores the account (if known), the school, time, IP address and browser. Passwords, codes and tokens are never stored. Events are kept 1 year (developer, Q20).
+- AUTH-BR-37: Every sign-in route (login, verify code, resend, refresh, forgot, reset) has a per-IP rate limit (`AUTH_RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`).
+
+## Data
+
+- Entities (implemented in stage 3, `db.md`, DEC-004): schools, academic_sessions, users (accounts), roles, permissions, role_permissions, user_roles, sign_in_sessions (one per device login), refresh_tokens, login_challenges (two-step attempts and codes), password_reset_tokens (reset and invitation links), auth_events.
+- Relationships: a school has many accounts and academic sessions. An account has many roles, sign-in sessions, two-step attempts, reset tokens and security events. A role has many permissions. Planned: parents and students belong to a school and may link to one account each (DEC-003).
+- Data owner: auth module (integration owner for shared parts).
+- Sensitive data: names, emails, mobile numbers, IP addresses, password hashes, token and code hashes. Retention notes are in `db.md`.
+
+## Interfaces
+
+Draft endpoint list. The exact contract, schemas and messages are fixed in stage 4.
+
+| Method | Path | Who | Purpose |
+| ------ | ---- | --- | ------- |
+| GET | `/api/schools/current/branding` | public | Branding and current academic session of the school found from the host |
+| POST | `/api/auth/login` | public | Email or staff ID + password + keepLoggedIn; returns tokens, or a two-step challenge for admin roles |
+| POST | `/api/auth/two-step/verify` | public (challenge) | Checks the 6-digit code; returns tokens |
+| POST | `/api/auth/two-step/resend` | public (challenge) | Sends a new code (30 s wait, max 5) |
+| POST | `/api/auth/refresh` | refresh cookie | Rotates the refresh token, returns a new access token |
+| POST | `/api/auth/logout` | refresh cookie | Ends this sign-in session |
+| GET | `/api/auth/me` | signed in | The account, school, roles and permissions |
+| POST | `/api/auth/password/forgot` | public | Sends a reset link (generic answer) |
+| POST | `/api/auth/password/reset` | public (reset token) | Sets the new password |
+
+- Authorization contract for other modules: `authenticate` (sets `req.user = { id, schoolId, roles, permissions }`), `authorize(...roles)` and `requirePermission(...permissions)`. 401 `UNAUTHORIZED` and 403 `FORBIDDEN` use the shared error shape.
+- Errors: 422 `VALIDATION_ERROR` (field messages from `shared/`), 401 for wrong credentials and code, a locked error carrying the unlock time, 403 for disabled or not-staff, 429 for rate limits. Codes are added to `shared/src/errors/codes.js` in stage 4.
+
+## UI/design references
+
+See [figma.md](figma.md): AD-LOG-01 Login (5 states) and AD-LOG-02 Two-step verification (6 states). Forgot and reset password screens and the platform portal are not designed yet (AUTH-Q-002, AUTH-Q-004).
+
+## Dependencies
+
+- Foundation from SETUP.md step 2b (`authenticate`/`authorize` stubs, jwt, password, cookies utilities).
+- No other module. Students and parents depend on auth.
+- Future: an SMS provider and an email provider.
+
+## Acceptance criteria
+
+- [ ] The login page of `<slug>.<domain>` shows that school's branding and current academic session. An unknown slug shows "school not found".
+- [ ] A non-admin staff member with the right email or staff ID and password is signed in, and the Home page opens.
+- [ ] An admin-role account is not signed in after the password alone. A code is written to the server log, and the right code signs them in.
+- [ ] A wrong password and an unknown identifier give the same message.
+- [ ] The 5th wrong password in a row locks the account for 5 minutes. During the lock, even the right password shows the Locked message with the unlock time. After 5 minutes, login works again.
+- [ ] A wrong code shows the tries left. The 3rd wrong code ends the attempt. A code older than 5 minutes is refused as expired.
+- [ ] Resend is refused before 30 s and after 5 resends. After a resend, the older code is refused.
+- [ ] A disabled account, a parent or student account, and an admin without a mobile number get their messages only after the right password.
+- [ ] Without "Keep me logged in" the refresh cookie is a browser-session cookie and the session ends after 12 hours. With it, the session lasts 30 days.
+- [ ] Refresh rotates the token. Reusing an old refresh token revokes the chain and records an event.
+- [ ] Logout ends only the current sign-in session.
+- [ ] Forgot password always gives the same answer, and writes a link to the log only for an active staff account. The link works once and for 30 minutes, and a 4th request within an hour is not sent.
+- [ ] A reset sets the new password, unlocks the account and ends all its sign-in sessions.
+- [ ] `authenticate` and `authorize` / `requirePermission` return 401 and 403 in the shared shape. Data of another school is never returned.
+- [ ] Every security event in AUTH-BR-36 is recorded, with no secrets.
+- [ ] Every validation message is the same in the API response, the form and on screen.
+
+## Tests and verification
+
+- shared: schema tests for login, verify code, resend, forgot and reset (every rule, exact message).
+- backend: service unit tests (lockout clock, code expiry, resend timing, rotation and reuse) and supertest integration tests on the `_test` database for every endpoint and error.
+- frontend: RTL tests for AD-LOG-01 and AD-LOG-02 states with MSW.
+- e2e: Playwright journeys (staff login, admin two-step reading the code from a test-only hook, lockout, logout) and message parity.
+- All listed in `docs/execution/auth/TEST-CASES.md`.
+
+## Open questions and assumptions
+
+- AUTH-Q-001 (answered): lock length is 5 minutes, not the Figma 15. The Figma copy on AD-LOG-01 / Error and / Locked needs updating by the designer. Until then, the UI shows "5 minutes".
+- AUTH-Q-002 (open, design): Forgot password and Set new password screens (AD-LOG-03, AD-LOG-04) have been asked from the designer. They block only the frontend part of the reset ticket.
+- AUTH-Q-003 (assumed): after login, the existing Home page stands in for the Dashboard (AD-DSH-01).
+- AUTH-Q-004 (open, design): the platform portal login for the super admin has no Figma frame. It blocks only its frontend.
+- Assumption: the messages for disabled, not-staff and missing-mobile accounts use the existing "Login error" box of AD-LOG-01 / Error.
+- Assumption: a two-step attempt expires 15 minutes after the password step (AUTH-BR-17).
+- Assumption: the Figma annotation for "Keep me logged in" ("tick to select; selected rows show the action bar") is a copy-paste error in the annotation; it is a plain checkbox.
