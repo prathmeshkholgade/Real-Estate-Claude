@@ -99,6 +99,11 @@ export const authMessages = {
     forgotPassword: "If an account exists, we've sent a reset link to its email address", // AUTH-BR-24
     passwordReset: 'Your password has been changed. Please log in.', // assumed
     passwordSet: 'Your password has been set. Please log in.', // assumed (invitation)
-    loggedOut: 'You have been logged out', // assumed
+    loggedOut: 'You have been logged out', // assumed; shown in the info alert on /login after logout (developer, 2026-12-02)
+  },
+
+  // Control labels with no Figma frame yet
+  labels: {
+    logOut: 'Log out', // developer, 2026-12-02: Tertiary button on the Home placeholder until the dashboard (AD-DSH-01) is designed
   },
 };

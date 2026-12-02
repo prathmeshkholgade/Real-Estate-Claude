@@ -11,6 +11,8 @@ import { requireSchoolPortal, resolvePortal } from './portal.middleware.js';
  * from the host (resolvePortal), never from the body (loginSchema refuses unknown keys).
  * AUTH-009 opens /login and the two-step routes to the platform portal (today a non-school host
  * gets 404). The two-step routes (AUTH-004) take the challenge token from the body, never a school.
+ * Refresh and logout (AUTH-005) take no body: only the `refresh_token` cookie (path /api/auth).
+ * AUTH-009 replaces requireSchoolPortal on them with a check that also lets the platform portal in.
  */
 export const createAuthRouter = ({ limiter = authLimiter } = {}) => {
   const router = Router();
@@ -38,6 +40,8 @@ export const createAuthRouter = ({ limiter = authLimiter } = {}) => {
     validate({ body: twoStepResendSchema }),
     controller.resendTwoStep,
   );
+  router.post('/refresh', limiter, resolvePortal, requireSchoolPortal, controller.refresh);
+  router.post('/logout', limiter, resolvePortal, requireSchoolPortal, controller.logout);
   return router;
 };
 

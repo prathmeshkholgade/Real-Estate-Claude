@@ -1,6 +1,12 @@
-import { REFRESH_COOKIE_NAME, refreshCookieOptions } from '../../utils/cookies.js';
+import { AppError } from '../../utils/AppError.js';
+import {
+  REFRESH_COOKIE_NAME,
+  clearRefreshCookieOptions,
+  refreshCookieOptions,
+} from '../../utils/cookies.js';
 import { sendSuccess } from '../../utils/response.js';
 import * as authService from './auth.service.js';
+import * as sessionService from './session.service.js';
 import * as twoStepService from './twoStep.service.js';
 
 // What the security log stores about the request (AUTH-BR-36): IP (req.ip follows TRUST_PROXY)
@@ -15,10 +21,13 @@ const sendSignInResult = (res, { body, refreshCookie }) => {
   sendSuccess(res, body);
 };
 
+// previousRefreshToken: the browser's current refresh cookie, if any. A new sign-in of the SAME
+// account ends that older session of this browser (review C4, signIn.service.js prepareSignIn).
 const serviceArgs = (req) => ({
   portal: req.portal,
   body: req.validated.body,
   context: requestContext(req),
+  previousRefreshToken: req.cookies?.[REFRESH_COOKIE_NAME],
 });
 
 // POST /api/auth/login
@@ -35,4 +44,38 @@ export const verifyTwoStep = async (req, res) => {
 export const resendTwoStep = async (req, res) => {
   const { body } = await twoStepService.resendTwoStep(serviceArgs(req));
   sendSuccess(res, body);
+};
+
+// The refresh token comes only from the httpOnly cookie (never the body) and is never logged:
+// pino redacts the Cookie and Set-Cookie headers (utils/logger.js).
+const refreshTokenOf = (req) => req.cookies?.[REFRESH_COOKIE_NAME];
+const clearRefreshCookie = (res) =>
+  res.clearCookie(REFRESH_COOKIE_NAME, clearRefreshCookieOptions());
+
+// POST /api/auth/refresh (AUTH-005): { accessToken, user } + the rotated cookie. Every refusal is
+// 401 SESSION_EXPIRED and clears the cookie; any other error (a 500) keeps it, so a retry can work.
+export const refresh = async (req, res) => {
+  let result;
+  try {
+    result = await sessionService.refreshSession({
+      portal: req.portal,
+      refreshToken: refreshTokenOf(req),
+      context: requestContext(req),
+    });
+  } catch (err) {
+    if (err instanceof AppError && err.code === 'SESSION_EXPIRED') clearRefreshCookie(res);
+    throw err;
+  }
+  sendSignInResult(res, result);
+};
+
+// POST /api/auth/logout (AUTH-005): revokes this sign-in session only, clears the cookie, 204.
+export const logout = async (req, res) => {
+  await sessionService.logout({
+    portal: req.portal,
+    refreshToken: refreshTokenOf(req),
+    context: requestContext(req),
+  });
+  clearRefreshCookie(res);
+  res.status(204).end();
 };

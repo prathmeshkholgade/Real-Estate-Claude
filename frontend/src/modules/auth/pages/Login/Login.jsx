@@ -25,7 +25,11 @@ import {
   useLoginMutation,
 } from '../../api/authApi.js';
 import { SchoolAccessNote, SchoolBrandMessage } from '../../components/SchoolBrand/SchoolBrand.jsx';
-import { loginNoticeCleared, selectLoginNotice } from '../../store/authSlice.js';
+import {
+  loginNoticeCleared,
+  selectLoginNotice,
+  selectLoginNoticeTone,
+} from '../../store/authSlice.js';
 import styles from './Login.module.css';
 
 // The form's fields in screen order: a server error is shown under one of these, and the focus
@@ -81,6 +85,8 @@ const normalizedIdentifier = (raw) => {
  * - Back from /login/verify after the attempt ended (3 wrong codes, attempt over, resend limit):
  *   the API's error.message (auth slice loginNotice) shows once in the Error alert (no design,
  *   assumed in figma.md).
+ * - After Log out (AUTH-005): the shared success.loggedOut message shows once in the Alert with
+ *   the info tone (developer, 2026-12-02); the next submit clears it, leaving /login drops it.
  */
 export default function Login() {
   const { data: branding, error } = useGetBrandingQuery(undefined, {
@@ -90,8 +96,9 @@ export default function Login() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const loginNotice = useSelector(selectLoginNotice);
+  const loginNoticeTone = useSelector(selectLoginNoticeTone);
   const [alert, setAlert] = useState(() =>
-    loginNotice ? { title: loginNotice, text: null, locked: null } : null,
+    loginNotice ? { title: loginNotice, text: null, locked: null, tone: loginNoticeTone } : null,
   );
   const [schoolMissing, setSchoolMissing] = useState(false);
   const locked = Boolean(alert?.locked);
@@ -204,7 +211,7 @@ export default function Login() {
           </p>
         </div>
         {alert && (
-          <Alert tone="error" title={alert.title}>
+          <Alert tone={alert.tone ?? 'error'} title={alert.title}>
             {alert.text}
           </Alert>
         )}

@@ -244,6 +244,7 @@ export const verifyTwoStep = async ({
   portal,
   body,
   context = {},
+  previousRefreshToken,
   now,
   clock = clockOf({ now }),
   rules = defaultRules(),
@@ -270,6 +271,7 @@ export const verifyTwoStep = async ({
           school,
           keepLoggedIn: Boolean(challenge.keepLoggedIn),
           context,
+          previousRefreshToken,
           now: at,
           ...(loadPermissions ? { loadPermissions } : {}),
         });

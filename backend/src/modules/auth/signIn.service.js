@@ -50,6 +50,24 @@ export const buildMe = (user, school, permissions) => ({
  * hash), result = { body, refreshCookie: { token, keepLoggedIn, expiresAt } } to answer once the
  * rows are committed. loadPermissions is replaceable for tests.
  */
+// A real refresh token is a short JWT; a longer cookie value is ignored without hashing it.
+const MAX_REFRESH_TOKEN_LENGTH = 2048;
+
+// The sign-in session of the browser's current refresh cookie, if it belongs to this same account
+// (review C4): that older session is ended by the new sign-in (writeSignIn `endSessionId`). A
+// cookie of another account, or an unknown one, is left alone. -> session id | null
+const previousSessionOf = async (previousRefreshToken, userId) => {
+  if (
+    typeof previousRefreshToken !== 'string' ||
+    !previousRefreshToken ||
+    previousRefreshToken.length > MAX_REFRESH_TOKEN_LENGTH
+  ) {
+    return null;
+  }
+  const owner = await repository.findSessionOfRefreshToken(hashToken(previousRefreshToken));
+  return owner && owner.userId === userId ? owner.signInSessionId : null;
+};
+
 export const prepareSignIn = async ({
   user,
   school,
@@ -57,8 +75,10 @@ export const prepareSignIn = async ({
   context = {},
   now = new Date(),
   loadPermissions = repository.findPermissionCodes,
+  previousRefreshToken,
 }) => {
   const permissions = await loadPermissions(user.roles);
+  const endSessionId = await previousSessionOf(previousRefreshToken, user.id);
   const me = buildMe(user, school, permissions);
   const accessToken = signAccessToken({
     userId: user.id,
@@ -80,6 +100,7 @@ export const prepareSignIn = async ({
         jti: refresh.jti,
         expiresAt: refresh.expiresAt,
       },
+      endSessionId,
       now,
     },
     result: {

@@ -10,7 +10,7 @@ Prefix `AUTH`. Branch `feature/auth`. Spec: [docs/modules/auth/README.md](../../
 | [AUTH-002](tickets/AUTH-002-sign-in-staff-email-staff-id.md) | Sign in staff with email or staff ID | done (2026-12-01) | AUTH-001 |
 | [AUTH-003](tickets/AUTH-003-lock-account-wrong-passwords.md) | Lock the account after 5 wrong passwords | done (2026-12-02) | AUTH-002 |
 | [AUTH-004](tickets/AUTH-004-verify-admin-sms-code.md) | Verify admin sign-in with an SMS code | done (2026-12-02) | AUTH-002 |
-| [AUTH-005](tickets/AUTH-005-refresh-and-logout.md) | Keep staff signed in, refresh and log out | ready-for-agent | AUTH-002 |
+| [AUTH-005](tickets/AUTH-005-refresh-and-logout.md) | Keep staff signed in, refresh and log out | done (2026-12-02) | AUTH-002 |
 | [AUTH-006](tickets/AUTH-006-roles-permissions-and-me.md) | Protect routes by role and permission, and return /me | ready-for-agent | AUTH-005 |
 | [AUTH-007](tickets/AUTH-007-reset-forgotten-password.md) | Reset a forgotten password by emailed link (backend; frontend pending Figma) | ready-for-agent | AUTH-002, AUTH-005 |
 | [AUTH-008](tickets/AUTH-008-set-first-password-invitation.md) | Set a first password from an invitation (backend; frontend pending Figma) | ready-for-agent | AUTH-002 |

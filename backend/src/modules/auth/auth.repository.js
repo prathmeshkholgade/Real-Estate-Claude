@@ -1,3 +1,4 @@
+import { Op } from 'sequelize';
 import { models, sequelize } from '../../models/index.js';
 import { mapAuthDbError } from './auth.dbErrors.js';
 
@@ -59,8 +60,31 @@ export const findRoleCodes = (userId, { transaction } = {}) =>
     return roles.map((r) => r['role.code']).sort();
   });
 
+// The sign-in session and account of a refresh token, by its hash, or null. A lock-free read by
+// the unique token_hash index (refresh, logout, and a new sign-in ending the browser's older
+// session). -> { tokenId, signInSessionId, userId } | null
+export const findSessionOfRefreshToken = (tokenHash) =>
+  mapped(async () => {
+    const row = await RefreshToken.findOne({
+      where: { tokenHash },
+      attributes: ['id', 'signInSessionId'],
+      include: [
+        { model: SignInSession, as: 'signInSession', attributes: ['userId'], required: true },
+      ],
+      raw: true,
+    });
+    if (!row) return null;
+    return {
+      tokenId: row.id,
+      signInSessionId: row.signInSessionId,
+      userId: row['signInSession.userId'],
+    };
+  });
+
 // The permission codes of these roles (role_permissions), sorted, without duplicates.
-export const findPermissionCodes = (roleCodes) =>
+// options: { transaction } to read inside a caller's transaction (refresh, AUTH-005), so a request
+// holding a transaction never waits for a second pool connection.
+export const findPermissionCodes = (roleCodes, { transaction } = {}) =>
   mapped(async () => {
     if (!roleCodes.length) return [];
     const rows = await RolePermission.findAll({
@@ -70,6 +94,7 @@ export const findPermissionCodes = (roleCodes) =>
         { model: Permission, as: 'permission', attributes: ['code'], required: true },
       ],
       raw: true,
+      transaction,
     });
     return [...new Set(rows.map((r) => r['permission.code']))].sort();
   });
@@ -155,12 +180,24 @@ export const updateLockState = (userId, decide) =>
 // The rows of a sign-in, inside the caller's transaction (createSignIn below, or the two-step
 // verification after the right code, twoStep.repository.js). The caller must already hold, or
 // take here as the first statement, the users row lock (LOCK ORDER above).
+// endSessionId (review C4): the same account's older session of this browser (its refresh cookie
+// came with the sign-in): revoked by primary key with reason `logout` if still active. No `logout`
+// event: the person did not press Log out; the new `login_succeeded` records what happened.
 export const writeSignIn = async (
-  { user, schoolId, keepLoggedIn, expiresAt, ip, userAgent, refresh, now },
+  { user, schoolId, keepLoggedIn, expiresAt, ip, userAgent, refresh, endSessionId, now },
   { transaction },
 ) => {
   // First statement: the exclusive lock on the users row (see LOCK ORDER above).
   await User.update({ lastLoginAt: now }, { where: { id: user.id }, transaction });
+  if (endSessionId != null) {
+    await SignInSession.update(
+      { revokedAt: now, revokeReason: 'logout' },
+      {
+        where: { id: endSessionId, userId: user.id, revokedAt: null, expiresAt: { [Op.gt]: now } },
+        transaction,
+      },
+    );
+  }
   const session = await SignInSession.create(
     {
       userId: user.id,

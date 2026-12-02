@@ -24,7 +24,7 @@ const hasAnyRole = (user, codes) => user.roles.some((code) => codes.includes(cod
  * -> { body, refreshCookie? }. Refusals come only after the right password (AUTH-BR-05/06/13),
  * in this order: disabled, no staff role, admin role without a mobile. Each records its event.
  */
-export const login = async ({ portal, body, context = {} }) => {
+export const login = async ({ portal, body, context = {}, previousRefreshToken }) => {
   if (portal?.kind !== 'school' || !portal.school) throw new AppError('SCHOOL_NOT_FOUND');
   const { school } = portal;
   const { identifier, password, keepLoggedIn = false } = body;
@@ -60,5 +60,5 @@ export const login = async ({ portal, body, context = {} }) => {
   // AUTH-004: the two-step attempt (login_challenges row, SMS code, challengeToken).
   if (needsTwoStep) return startTwoStep({ user, school, keepLoggedIn, context });
 
-  return signIn({ user, school, keepLoggedIn, context });
+  return signIn({ user, school, keepLoggedIn, context, previousRefreshToken });
 };

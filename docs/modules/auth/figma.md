@@ -90,4 +90,5 @@ From the Figma component library (main component names), all for `frontend/src/c
 - AUTH-Q-002 and AUTH-Q-004: missing screens (above).
 - No state for "too many resends" (5 max), "attempt ended after 3 wrong codes" (the message on returning to /login), disabled account, not-staff account, or admin without a mobile number. Assumed: they use the existing `Alert` in the login card.
 - No mobile frame. Pages are built responsive from 375 px (frontend rules): on narrow screens the brand panel stacks above the card (assumed).
+- Log out control (AUTH-005, developer 2026-12-02): no frame. Built as the shared Tertiary button (size M) with `authMessages.labels.logOut` under the Home placeholder text, shown only while signed in; after logout /login shows `authMessages.success.loggedOut` once in the info `Alert`. Where should Log out live on the dashboard (AD-DSH-01: header, profile menu, sidebar), and is the logged-out notice wanted with that tone? (open.)
 - The AD-LOG-01 annotation text for "Keep me logged in" ("selected rows show the action bar") looks like a template copy error. Treated as a plain checkbox.

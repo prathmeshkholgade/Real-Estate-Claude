@@ -15,6 +15,11 @@
 //   E2E_ADMIN_WRONG_CODE a wrong code (tries left on screen), then the right code
 //   E2E_ADMIN_RESEND     Resend code; the older code is refused, the new one works
 //   E2E_ADMIN_PARITY     the code field's client and server validation messages
+// AUTH-005 session accounts (teachers, signed in with "Keep me logged in"), one per journey:
+//   E2E_STAFF_RELOAD     reload restores the session and rotates the refresh cookie
+//   E2E_STAFF_TWO_TABS   two tabs reloaded at the same time both stay signed in
+//   E2E_STAFF_LOGOUT     Log out on Home, then refresh and reload no longer sign in
+//   E2E_STAFF_LOGOUT_RETRY  a logout that fails on the network is retried on the next start
 // The e2e tests read the codes through the test-only hook GET /api/test/two-step/latest-code/:mobile
 // (NODE_ENV=test only). A new login supersedes an older attempt, so a CI retry starts clean.
 // Every run of e2e/global-setup.js deletes and re-inserts these rows, so each run starts with no
@@ -93,6 +98,34 @@ const E2E_ADMIN_PARITY = Object.freeze({
   mobile: '+919000000114',
   password: 'E2eParity2026',
 });
+const E2E_STAFF_RELOAD = Object.freeze({
+  roleCode: 'teacher',
+  fullName: 'E2E Reload Teacher',
+  email: 'e2e.reload@greenfield.example',
+  staffId: 'GIS-E2E-0005',
+  password: 'E2eReload2026',
+});
+const E2E_STAFF_TWO_TABS = Object.freeze({
+  roleCode: 'teacher',
+  fullName: 'E2E Two Tabs Teacher',
+  email: 'e2e.twotabs@greenfield.example',
+  staffId: 'GIS-E2E-0006',
+  password: 'E2eTwoTabs2026',
+});
+const E2E_STAFF_LOGOUT = Object.freeze({
+  roleCode: 'teacher',
+  fullName: 'E2E Logout Teacher',
+  email: 'e2e.logout@greenfield.example',
+  staffId: 'GIS-E2E-0007',
+  password: 'E2eLogout2026',
+});
+const E2E_STAFF_LOGOUT_RETRY = Object.freeze({
+  roleCode: 'teacher',
+  fullName: 'E2E Logout Retry Teacher',
+  email: 'e2e.logout.retry@greenfield.example',
+  staffId: 'GIS-E2E-0008',
+  password: 'E2eLogoutRetry2026',
+});
 const ACCOUNTS = [
   E2E_STAFF,
   E2E_STAFF_BY_ID,
@@ -102,6 +135,10 @@ const ACCOUNTS = [
   E2E_ADMIN_WRONG_CODE,
   E2E_ADMIN_RESEND,
   E2E_ADMIN_PARITY,
+  E2E_STAFF_RELOAD,
+  E2E_STAFF_TWO_TABS,
+  E2E_STAFF_LOGOUT,
+  E2E_STAFF_LOGOUT_RETRY,
 ];
 
 const assertTestDb = (queryInterface) =>
@@ -119,6 +156,10 @@ module.exports = {
   E2E_ADMIN_WRONG_CODE,
   E2E_ADMIN_RESEND,
   E2E_ADMIN_PARITY,
+  E2E_STAFF_RELOAD,
+  E2E_STAFF_TWO_TABS,
+  E2E_STAFF_LOGOUT,
+  E2E_STAFF_LOGOUT_RETRY,
 
   async up(queryInterface) {
     assertTestDb(queryInterface);

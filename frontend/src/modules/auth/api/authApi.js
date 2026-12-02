@@ -6,8 +6,14 @@ import {
   ERROR_CODES,
   formatMessage,
 } from '@real-estate/shared';
-import { baseApi } from '../../../services/api/baseApi.js';
-import { credentialsSet, twoStepStarted } from '../store/authSlice.js';
+import {
+  baseApi,
+  isSessionExpired,
+  refreshSession,
+  sendWithRefreshLock,
+} from '../../../services/api/baseApi.js';
+import { clearPendingLogout, markPendingLogout } from '../store/pendingLogout.js';
+import { credentialsSet, loggedOut, twoStepStarted } from '../store/authSlice.js';
 
 // POST /api/auth/login answers (data.status).
 export const LOGIN_STATUS = Object.freeze({
@@ -74,6 +80,7 @@ export const authApi = baseApi.injectEndpoints({
         try {
           const { data } = await queryFulfilled;
           if (data?.status === LOGIN_STATUS.SIGNED_IN && data.accessToken) {
+            clearPendingLogout(); // the server ended the older session (old cookie on login)
             dispatch(credentialsSet({ accessToken: data.accessToken, user: data.user }));
           } else if (data?.status === LOGIN_STATUS.TWO_STEP_REQUIRED && data.challengeToken) {
             dispatch(twoStepStarted(twoStepChallengeOf(data)));
@@ -96,6 +103,7 @@ export const authApi = baseApi.injectEndpoints({
         try {
           const { data } = await queryFulfilled;
           if (data?.status === LOGIN_STATUS.SIGNED_IN && data.accessToken) {
+            clearPendingLogout(); // the server ended the older session (old cookie on login)
             dispatch(credentialsSet({ accessToken: data.accessToken, user: data.user }));
           }
         } catch {
@@ -116,6 +124,45 @@ export const authApi = baseApi.injectEndpoints({
       },
       transformErrorResponse: (response) => ({ ...response, receivedAt: Date.now() }),
     }),
+    // POST /api/auth/refresh (refresh cookie, no body; AUTH-005), used by the startup restore
+    // (restoreSession). Shares the tab's one refresh, the cross-tab lock and its timeouts with
+    // refresh-on-401 (refreshSession in baseApi); never retried.
+    // 200 -> { accessToken, user: Me } + a rotated cookie: the token and user go to the auth slice.
+    // 401 SESSION_EXPIRED: signed out (loggedOut). Any other failure (429, 5xx, network, timeout)
+    // changes nothing: not restored this time, the next load tries again.
+    refresh: build.mutation({
+      queryFn: async (_arg, api, extraOptions) => {
+        const result = await refreshSession(api, extraOptions);
+        return result.error ? { error: result.error } : { data: result.data?.data ?? null };
+      },
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          if (data?.accessToken) {
+            dispatch(credentialsSet({ accessToken: data.accessToken, user: data.user }));
+          }
+        } catch (failure) {
+          if (isSessionExpired(failure)) dispatch(loggedOut());
+        }
+      },
+    }),
+    // POST /api/auth/logout (refresh cookie, no body; AUTH-005) -> 204, cookie cleared; revokes
+    // only this sign-in session. Idempotent (no or unknown cookie: 204). Sent under the cross-tab
+    // refresh lock and its timeouts, so it never races another tab's refresh with the same cookie
+    // and always settles. The pending-logout flag is set before it is sent and cleared only on 204
+    // (store/pendingLogout.js). The local sign-out (useLogout) happens whatever the answer.
+    logout: build.mutation({
+      queryFn: async (_arg, api, extraOptions) => {
+        markPendingLogout();
+        const result = await sendWithRefreshLock(
+          { url: '/auth/logout', method: 'POST' },
+          api,
+          extraOptions,
+        );
+        if (result.meta?.response?.status === 204) clearPendingLogout();
+        return result.error ? { error: result.error } : { data: null };
+      },
+    }),
   }),
 });
 
@@ -124,6 +171,8 @@ export const {
   useLoginMutation,
   useVerifyTwoStepMutation,
   useResendTwoStepMutation,
+  useRefreshMutation,
+  useLogoutMutation,
 } = authApi;
 
 /** Adds the server's clock (the response's Date header) and when the answer arrived (browser). */

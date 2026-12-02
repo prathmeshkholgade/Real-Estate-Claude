@@ -81,21 +81,24 @@ export const serializeError = (err, seen = new WeakSet()) => {
 
 export const serializers = Object.freeze({ err: serializeError });
 
-// Never log passwords, tokens or full personal data. These paths are always redacted.
+// Never log passwords, tokens or full personal data. These paths are always redacted (exported so
+// a test can build a logger with the same rules on its own stream, AUTH-TC-260).
+export const REDACT = Object.freeze({
+  paths: [
+    'req.headers.authorization',
+    'req.headers.cookie',
+    'res.headers["set-cookie"]',
+    '*.password',
+    '*.passwordHash',
+    '*.token',
+    '*.accessToken',
+    '*.refreshToken',
+  ],
+  censor: '[redacted]',
+});
+
 export const logger = pino({
   level: env.LOG_LEVEL,
   serializers,
-  redact: {
-    paths: [
-      'req.headers.authorization',
-      'req.headers.cookie',
-      'res.headers["set-cookie"]',
-      '*.password',
-      '*.passwordHash',
-      '*.token',
-      '*.accessToken',
-      '*.refreshToken',
-    ],
-    censor: '[redacted]',
-  },
+  redact: { paths: [...REDACT.paths], censor: REDACT.censor },
 });

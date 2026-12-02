@@ -87,6 +87,10 @@ Sign-in sessions and tokens
 - AUTH-BR-19: A successful login gives a short-lived access token (15 minutes, `JWT_ACCESS_EXPIRES_IN`) and a refresh token in an httpOnly cookie. Only a hash of the refresh token is stored.
 - AUTH-BR-20: "Keep me logged in" unticked: the refresh cookie lasts only until the browser closes, and the sign-in session ends after 12 hours at most. Ticked: the cookie and the session last 30 days (developer, Q16).
 - AUTH-BR-21: Every refresh replaces the refresh token. Using an already-replaced token is treated as theft: every token of that sign-in session's chain is revoked and a security event is recorded. A person may be signed in on several devices at once.
+  - The event is recorded on every use of a replaced token, also when its session is already revoked (the first revoke reason stays) or past its end (not revoked: expiry is not a revocation) (AUTH-005 review C1, AUTH-TC-283).
+  - A new sign-in (login, or the two-step code) that arrives with a refresh cookie of the SAME account ends that older session of the browser (revoke reason `logout`, no `logout` event; AUTH-005 review C4, AUTH-TC-284). Another account's cookie is left alone.
+  - Accepted risk (developer, 2026-12-02): strict one-time use, no grace window. If the answer to a refresh is lost after the token was rotated, the next refresh sends the replaced token: the session ends, `refresh_token_reused` is recorded and the person logs in again.
+  - The frontend signs the person out only on 401 `SESSION_EXPIRED` from refresh (developer, 2026-12-02); other failures (network, 429, 500) keep the session.
 - AUTH-BR-22: Logout revokes the current sign-in session only. A password reset or change, disabling the account, or removing all of its staff roles revokes every sign-in session of the account.
 - AUTH-BR-23: Refreshing fails if the account was disabled or lost its staff roles since the last refresh.
 
@@ -114,7 +118,8 @@ Authorization
 Security log and limits
 
 - AUTH-BR-36: Security events are recorded: login success, login failure, account locked, code sent, code wrong, code passed, attempt ended, logout, refresh token reuse, reset requested, reset done, login refused (disabled, not staff, no mobile). Each event stores the account (if known), the school, time, IP address and browser. Passwords, codes and tokens are never stored. Events are kept 1 year (developer, Q20).
-- AUTH-BR-37: Every sign-in route (login, verify code, resend, refresh, forgot, reset) has a per-IP rate limit (`AUTH_RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`).
+- AUTH-BR-37: Every sign-in route (login, verify code, resend, refresh, logout, forgot, reset) has a per-IP rate limit (`AUTH_RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`).
+  - Accepted risk (developer, 2026-12-02): refresh and logout share the one per-IP `authLimiter` with login (default 20 per window). Many staff behind one IP (a school's network) can get 429 on refresh or login. Revisit before rollout (separate limiter for refresh, or a higher limit).
 
 ## Data
 
@@ -133,7 +138,7 @@ API contract fixed in stage 4 (2026-12-01, pending developer approval). Schemas,
 - Bodies are validated by `validate({ body: <schema> })` with the shared `VALIDATION_OPTIONS`; a failure is 422 `VALIDATION_ERROR` with `error.fields` (shape below). The validated values are normalized: the identifier is trimmed and lower-cased (email) or upper-cased (staff ID), the code is trimmed, passwords are never trimmed. `toIdentifierLookup(identifier)` turns the identifier into the `{ email }` / `{ staffId }` argument of `User.findByIdentifier` (AUTH-BR-03).
 - Every route in the table except `GET /api/auth/me` and the branding route sits behind `authLimiter` (per IP, `AUTH_RATE_LIMIT_MAX` per `RATE_LIMIT_WINDOW_MS`, AUTH-BR-37): 429 `TOO_MANY_REQUESTS`.
 - Success: `{ "success": true, "data": ... }`. Error: `{ "success": false, "error": { "code", "message", "fields"?, "details"? } }`. `message` is the shared message, with `{placeholders}` already filled by the service (`formatMessage`); `details` holds raw, non-secret values the screen needs (for example the unlock time). `ERROR_CODES[code].message` is the fallback without placeholders.
-- Tokens: the access token is returned in `data.accessToken` (JWT HS256, `JWT_ACCESS_EXPIRES_IN`, payload `sub` = account id, `schoolId` (null for a super admin), `roles`). The refresh token is only the httpOnly cookie `refresh_token` (path `/api/auth`, `SameSite=Strict`, `Secure` when `COOKIE_SECURE`, host-only). It is persistent until the sign-in session's end with "Keep me logged in", otherwise a browser-session cookie; the session ends after 12 h or 30 days in any case (AUTH-BR-20, `signInSessionExpiresAt`, `signRefreshToken({ userId, expiresAt })`).
+- Tokens: the access token is returned in `data.accessToken` (JWT HS256, `JWT_ACCESS_EXPIRES_IN`, payload `sub` = account id, `schoolId` (null for a super admin), `roles`). The refresh token is only the httpOnly cookie `refresh_token` (path `/api/auth`, `SameSite=Strict`, `Secure` when `COOKIE_SECURE`, host-only). HTTPS is required outside localhost: `Secure` cookies, and the frontend's cross-tab refresh uses Web Locks (`navigator.locks`), which exist only in a secure context (developer, 2026-12-02). It is persistent until the sign-in session's end with "Keep me logged in", otherwise a browser-session cookie; the session ends after 12 h or 30 days in any case (AUTH-BR-20, `signInSessionExpiresAt`, `signRefreshToken({ userId, expiresAt })`).
 - `Me` (the signed-in account, used by login, verify and `/me`): `{ id, fullName, email, staffId, mobileMasked, schoolId, roles: [roleCode], permissions: [permissionCode], school: { id, slug, name, shortName, timeZone } | null }`. Never a password hash, token or full mobile.
 
 ### Endpoints
