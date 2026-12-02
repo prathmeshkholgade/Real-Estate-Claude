@@ -193,3 +193,17 @@ describe('env schema: test hooks and the test domain (AUTH-TC-235, AUTH-004 revi
     },
   );
 });
+
+describe('env schema: APP_PUBLIC_PORT (AUTH-TC-347, AUTH-007 review D1)', () => {
+  test('optional; empty means unset; a port 1-65535 is kept as a number', () => {
+    expect(validateEnv(base).value.APP_PUBLIC_PORT).toBeUndefined();
+    expect(validateEnv({ ...base, APP_PUBLIC_PORT: '' }).value.APP_PUBLIC_PORT).toBeUndefined();
+    expect(validateEnv({ ...base, APP_PUBLIC_PORT: '5173' }).value.APP_PUBLIC_PORT).toBe(5173);
+    expect(validateEnv({ ...prodBase, APP_PUBLIC_PORT: '' }).value.APP_PUBLIC_PORT).toBeUndefined();
+    expect(validateEnv({ ...prodBase, APP_PUBLIC_PORT: '8443' }).value.APP_PUBLIC_PORT).toBe(8443);
+  });
+
+  test.each(['0', '65536', '-1', '80.5', 'abc'])('refuses %s', (value) => {
+    expect(problems({ ...base, APP_PUBLIC_PORT: value })).toEqual(['APP_PUBLIC_PORT']);
+  });
+});

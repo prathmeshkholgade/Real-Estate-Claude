@@ -94,6 +94,14 @@ export const authMessages = {
       '{code} is your {schoolShortName} verification code. It works for {minutes} minutes. Never share it.', // AUTH-BR-14/18 (assumed wording)
   },
 
+  // Emails (AUTH-BR-28). Written to the server log by the log-only email sender until a real
+  // provider exists. {link} is built from the school's slug and APP_BASE_DOMAIN, never the request.
+  email: {
+    resetPasswordSubject: 'Reset your {schoolShortName} password', // AUTH-BR-25 (assumed wording)
+    resetPasswordText:
+      'Someone asked to reset the password of your {schoolShortName} staff account. To choose a new password, open this link within {minutes} minutes: {link} It works once. If you did not ask for this, ignore this email; your password stays the same.', // AUTH-BR-25 (assumed wording)
+  },
+
   // Success answers
   success: {
     forgotPassword: "If an account exists, we've sent a reset link to its email address", // AUTH-BR-24

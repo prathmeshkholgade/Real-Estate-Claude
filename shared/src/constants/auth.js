@@ -115,6 +115,17 @@ export const TWO_STEP_END_REASONS = Object.freeze({
   RESEND_LIMIT: 'resend_limit',
 });
 
+// auth_events.reason of password_reset_requested (AUTH-BR-24..26): why no link was sent. A sent
+// link has no reason; an unknown identifier has no account and no reason. The 4th request within an
+// hour is the separate event password_reset_limited. EMAIL_FAILED: the link was created but the
+// email sender failed, so the link was withdrawn again (AUTH-007 review D2).
+export const PASSWORD_RESET_REQUEST_REASONS = Object.freeze({
+  ACCOUNT_DISABLED: 'account_disabled',
+  NOT_STAFF: 'not_staff',
+  NO_PASSWORD: 'no_password',
+  EMAIL_FAILED: 'email_failed',
+});
+
 // password_reset_tokens.purpose and .status (AUTH-BR-25, AUTH-BR-38)
 export const PASSWORD_TOKEN_PURPOSES = list('reset', 'invitation');
 export const PASSWORD_TOKEN_STATUSES = list('pending', 'used', 'superseded');

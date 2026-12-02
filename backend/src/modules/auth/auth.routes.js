@@ -1,5 +1,11 @@
 import { Router } from 'express';
-import { loginSchema, twoStepResendSchema, twoStepVerifySchema } from '@real-estate/shared';
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  resetPasswordSchema,
+  twoStepResendSchema,
+  twoStepVerifySchema,
+} from '@real-estate/shared';
 import { authenticate } from '../../middlewares/authenticate.js';
 import { authLimiter } from '../../middlewares/rateLimiter.js';
 import { validate } from '../../middlewares/validate.js';
@@ -44,6 +50,23 @@ export const createAuthRouter = ({ limiter = authLimiter } = {}) => {
   );
   router.post('/refresh', limiter, resolvePortal, requireSchoolPortal, controller.refresh);
   router.post('/logout', limiter, resolvePortal, requireSchoolPortal, controller.logout);
+  // AUTH-007: forgot and reset password (the token comes in the body, never a school).
+  router.post(
+    '/password/forgot',
+    limiter,
+    resolvePortal,
+    requireSchoolPortal,
+    validate({ body: forgotPasswordSchema }),
+    controller.forgotPassword,
+  );
+  router.post(
+    '/password/reset',
+    limiter,
+    resolvePortal,
+    requireSchoolPortal,
+    validate({ body: resetPasswordSchema }),
+    controller.resetPassword,
+  );
   // AUTH-006: no authLimiter (README Common rules). Like every auth route, a host that is not an
   // active school is 404 SCHOOL_NOT_FOUND (no pointless refresh); authenticate then refuses with 401.
   router.get('/me', resolvePortal, requireSchoolPortal, authenticate, controller.me);

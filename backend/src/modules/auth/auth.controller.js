@@ -6,6 +6,7 @@ import {
 } from '../../utils/cookies.js';
 import { sendSuccess } from '../../utils/response.js';
 import * as authService from './auth.service.js';
+import * as passwordResetService from './passwordReset.service.js';
 import * as sessionService from './session.service.js';
 import * as twoStepService from './twoStep.service.js';
 
@@ -43,6 +44,26 @@ export const verifyTwoStep = async (req, res) => {
 // POST /api/auth/two-step/resend (AUTH-004)
 export const resendTwoStep = async (req, res) => {
   const { body } = await twoStepService.resendTwoStep(serviceArgs(req));
+  sendSuccess(res, body);
+};
+
+// POST /api/auth/password/forgot (AUTH-007): always the same generic answer.
+export const forgotPassword = async (req, res) => {
+  const { body } = await passwordResetService.forgotPassword({
+    portal: req.portal,
+    body: req.validated.body,
+    context: requestContext(req),
+  });
+  sendSuccess(res, body);
+};
+
+// POST /api/auth/password/reset (AUTH-007): no auto-login, no cookie.
+export const resetPassword = async (req, res) => {
+  const { body } = await passwordResetService.resetPassword({
+    portal: req.portal,
+    body: req.validated.body,
+    context: requestContext(req),
+  });
   sendSuccess(res, body);
 };
 

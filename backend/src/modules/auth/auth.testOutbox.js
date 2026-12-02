@@ -16,10 +16,11 @@ export const createOutbox = () => {
       messages.push({ channel, to, message, sentAt });
       if (messages.length > MAX_MESSAGES) messages.shift();
     },
-    // The latest message of this channel to this recipient, or null.
-    latest(channel, to) {
+    // The latest message of this channel to this recipient (that `matches`, if given), or null.
+    latest(channel, to, matches = () => true) {
       for (let i = messages.length - 1; i >= 0; i -= 1) {
-        if (messages[i].channel === channel && messages[i].to === to) return messages[i];
+        const m = messages[i];
+        if (m.channel === channel && m.to === to && matches(m)) return m;
       }
       return null;
     },

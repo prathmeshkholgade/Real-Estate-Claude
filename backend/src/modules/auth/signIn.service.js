@@ -5,6 +5,7 @@ import {
   signRefreshToken,
 } from '../../utils/jwt.js';
 import * as repository from './auth.repository.js';
+import { invalidCredentialsError } from './credentials.service.js';
 
 // The last step of every login: the password login of non-admin staff (auth.service.js login) and
 // the two-step verification of admin roles (twoStep.service.js verifyTwoStep). Its own module so
@@ -138,6 +139,12 @@ export const signIn = async (args) => {
   // Everything that can fail runs BEFORE createSignIn commits, so a failure never leaves a session,
   // refresh token and login_succeeded event behind without an answer (AUTH-TC-147).
   const { record, result } = await prepareSignIn(args);
-  await repository.createSignIn(record);
+  try {
+    await repository.createSignIn(record);
+  } catch (err) {
+    // A reset committed between the password check and this sign-in (AUTH-007 review fix 1).
+    if (err?.name === 'PasswordChangedError') throw invalidCredentialsError();
+    throw err;
+  }
   return assertAccessToken(result);
 };

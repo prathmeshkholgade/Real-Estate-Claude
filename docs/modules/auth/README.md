@@ -96,7 +96,7 @@ Sign-in sessions and tokens
 
 Forgot and reset password
 
-- AUTH-BR-24: "Forgot password?" accepts an email or staff ID. It always answers "If an account exists, we've sent a reset link to its email address", whether or not one exists (developer, Q17).
+- AUTH-BR-24: "Forgot password?" accepts an email or staff ID. It always answers "If an account exists, we've sent a reset link to its email address", whether or not one exists (developer, Q17). Also when the email cannot be sent: the link is then withdrawn (the earlier link stays live) and the failure is logged without personal data (developer, 2026-12-02, D2). Note: the email is sent after the link is saved and only a sent link spends that time, so a real email provider must send through a queue or outbox (the request only enqueues) to keep known and unknown accounts equally fast.
 - AUTH-BR-25: A reset link is sent only for an active account with a staff or super admin role. It works once, expires after 30 minutes, and only a hash of its token is stored. Asking again makes earlier links stop working.
 - AUTH-BR-26: At most 3 reset requests per hour per account, plus the per-IP rate limit on sign-in routes.
 - AUTH-BR-27: The new password follows AUTH-BR-07, must differ from the current one, and must be typed twice to confirm. After the reset the account unlocks (AUTH-BR-09) and every sign-in session ends (AUTH-BR-22).

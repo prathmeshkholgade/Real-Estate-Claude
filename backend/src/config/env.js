@@ -93,6 +93,10 @@ export const envSchema = Joi.object({
       'string.pattern.base':
         'APP_BASE_DOMAIN must be localhost or a reserved test domain (.localhost, .test, .example, .invalid) when NODE_ENV=test',
     }),
+  // The public port of the frontend, added to links in emails (reset, invitation:
+  // <scheme>://<slug>.<APP_BASE_DOMAIN>[:APP_PUBLIC_PORT]/...). Optional; empty means none (the
+  // standard port, as in production). Development: the Vite port, for example 5173.
+  APP_PUBLIC_PORT: Joi.number().integer().min(1).max(65535).empty(''),
   // Test-only HTTP hooks for the e2e journeys (modules/auth/testHooks.routes.js): a second, explicit
   // opt-in on top of NODE_ENV=test, refused with any other NODE_ENV.
   ENABLE_TEST_HOOKS: Joi.boolean()

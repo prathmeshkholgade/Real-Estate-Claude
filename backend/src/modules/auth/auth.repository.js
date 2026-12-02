@@ -1,5 +1,6 @@
 import { Op, QueryTypes } from 'sequelize';
 import { models, sequelize } from '../../models/index.js';
+import { passwordStampOf } from '../../utils/passwordStamp.js';
 import { mapAuthDbError } from './auth.dbErrors.js';
 
 const { User, UserRole, Role, Permission, RolePermission, SignInSession, RefreshToken, AuthEvent } =
@@ -185,6 +186,15 @@ export const updateLockState = (userId, decide) =>
 // event: the person did not press Log out; the new `login_succeeded` records what happened.
 // onSessionCreated(signInSessionId): called right after the session insert (signs the access
 // token with its sid, signIn.service.js prepareSignIn); a throw rolls everything back.
+// The password checked at login is no longer the stored one (writeSignIn); signIn.service.js
+// answers it like a wrong password.
+export class PasswordChangedError extends Error {
+  constructor() {
+    super('password changed since it was checked');
+    this.name = 'PasswordChangedError';
+  }
+}
+
 export const writeSignIn = async (
   {
     user,
@@ -207,6 +217,18 @@ export const writeSignIn = async (
   }
   // First statement: the exclusive lock on the users row (see LOCK ORDER above).
   await User.update({ lastLoginAt: now }, { where: { id: user.id }, transaction });
+  // A password login carries the stamp of the password it checked (credentials.service.js). If a
+  // reset committed since (between bcrypt and now), refuse: nothing is written (AUTH-007 review
+  // fix 1). The two-step verification carries no stamp: a reset ends its pending attempt instead.
+  if (user.passwordStamp !== undefined) {
+    const row = await User.unscoped().findByPk(user.id, {
+      attributes: ['passwordHash', 'passwordChangedAt'],
+      lock: transaction.LOCK.UPDATE,
+      transaction,
+      raw: true,
+    });
+    if (!row || passwordStampOf(row) !== user.passwordStamp) throw new PasswordChangedError();
+  }
   if (endSessionId != null) {
     await SignInSession.update(
       { revokedAt: now, revokeReason: 'logout' },

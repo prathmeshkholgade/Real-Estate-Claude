@@ -21,7 +21,8 @@ const maskEmail = (email) => {
   return domain ? `${local.slice(0, 1)}***@${domain}` : '***';
 };
 
-// outbox: only in NODE_ENV=test (auth.testOutbox.js), so e2e tests can read the latest code.
+// outbox: only in NODE_ENV=test with the test hooks on (auth.testOutbox.js), so e2e tests can read
+// the latest code.
 export const createLogSmsSender = ({ logger = appLogger, outbox = null } = {}) => ({
   kind: 'log',
   async send({ to, message }) {
@@ -30,13 +31,15 @@ export const createLogSmsSender = ({ logger = appLogger, outbox = null } = {}) =
   },
 });
 
-export const createLogEmailSender = ({ logger = appLogger } = {}) => ({
+// outbox: as for SMS; e2e tests read the latest reset link through it (AUTH-007).
+export const createLogEmailSender = ({ logger = appLogger, outbox = null } = {}) => ({
   kind: 'log',
   async send({ to, subject, text }) {
     logger.info(
       { channel: 'email', to: maskEmail(to), subject, text },
       'Email not sent (log-only sender)',
     );
+    outbox?.record({ channel: 'email', to, message: text });
   },
 });
 
@@ -55,7 +58,10 @@ export const createSenders = ({
       'Refusing to start in production with the log-only SMS and email senders: configure a real provider first.',
     );
   }
-  return { sms: createLogSmsSender({ logger, outbox }), email: createLogEmailSender({ logger }) };
+  return {
+    sms: createLogSmsSender({ logger, outbox }),
+    email: createLogEmailSender({ logger, outbox }),
+  };
 };
 
 let senders;

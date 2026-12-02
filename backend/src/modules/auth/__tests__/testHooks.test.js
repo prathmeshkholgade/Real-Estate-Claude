@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, jest, test } from '@jest/globals';
 import { env } from '../../../config/env.js';
-import { createLogSmsSender } from '../auth.senders.js';
+import { createLogEmailSender, createLogSmsSender } from '../auth.senders.js';
 import { createOutbox, getTestOutbox } from '../auth.testOutbox.js';
 import { createTestHooksRouter, isLoopbackAddress, requireLoopback } from '../testHooks.routes.js';
 
@@ -31,6 +31,50 @@ describe('outbox and router switches (AUTH-TC-204)', () => {
     await createLogSmsSender({ logger }).send({ to: '+919000000002', message: 'b 654321' });
     expect(outbox.latest('sms', '+919000000001')).toMatchObject({ message: 'a 123456' });
     expect(outbox.latest('sms', '+919000000002')).toBeNull();
+  });
+});
+
+describe('reset links in the outbox (AUTH-TC-346, AUTH-007)', () => {
+  test('the log email sender records into the outbox only when given one; the hook reads the link', async () => {
+    const outbox = createOutbox();
+    const logger = { info: jest.fn() };
+    const token = 'ab'.repeat(32);
+    const text = `Open http://alpha.localhost/reset-password?token=${token} within 30 minutes.`;
+    await createLogEmailSender({ logger, outbox }).send({ to: 'a@x.test', subject: 's', text });
+    await createLogEmailSender({ logger }).send({ to: 'b@x.test', subject: 's', text });
+    expect(outbox.latest('email', 'a@x.test')).toMatchObject({ message: text });
+    expect(outbox.latest('email', 'b@x.test')).toBeNull();
+    // The masked recipient goes to the log, the full address never.
+    expect(JSON.stringify(logger.info.mock.calls)).not.toContain('a@x.test');
+
+    const router = createTestHooksRouter({ enabled: true, outbox });
+    const layer = router.stack.find((l) => l.route?.path === '/password/latest-reset-link/:email');
+    const send = (email) => {
+      const res = { json: jest.fn(), status: jest.fn(() => res) };
+      try {
+        layer.route.stack[0].handle({ params: { email } }, res);
+        return res.json.mock.calls[0][0];
+      } catch (err) {
+        return err;
+      }
+    };
+    expect(send(' A@X.test ').data).toEqual({
+      link: `http://alpha.localhost/reset-password?token=${token}`,
+      token,
+      sentAt: expect.any(String),
+    });
+    expect(send('b@x.test')).toMatchObject({ code: 'NOT_FOUND' });
+
+    // A later email without a reset link (an invitation, AUTH-008) does not hide it (review fix 5).
+    await createLogEmailSender({ logger, outbox }).send({
+      to: 'a@x.test',
+      subject: 's',
+      text: 'Welcome, no link here.',
+    });
+    expect(send('a@x.test').data.token).toBe(token);
+    expect(outbox.latest('email', 'a@x.test', (m) => m.message.includes('Welcome'))).toMatchObject({
+      message: 'Welcome, no link here.',
+    });
   });
 });
 

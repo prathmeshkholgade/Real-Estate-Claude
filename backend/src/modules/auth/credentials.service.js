@@ -3,6 +3,7 @@ import { authMessages, formatMessage, toIdentifierLookup } from '@real-estate/sh
 import { env } from '../../config/env.js';
 import { AppError } from '../../utils/AppError.js';
 import { hashPassword, verifyPassword } from '../../utils/password.js';
+import { passwordStampOf } from '../../utils/passwordStamp.js';
 import { formatClockTime } from '../../utils/time.js';
 import * as repository from './auth.repository.js';
 
@@ -131,6 +132,15 @@ const onRightPassword =
   };
 
 /**
+ * Whether `password` is the account's current password (`passwordHash`, bcrypt); false when the
+ * account has no password yet. Not a login: no lockout, no event. Used by the password-setting step
+ * (passwordLink.service.js, AUTH-BR-27 "must differ from the current one"), so every password
+ * comparison stays in this file (AUTH-TC-148).
+ */
+export const isCurrentPassword = async (password, passwordHash) =>
+  Boolean(passwordHash) && verifyPassword(password, passwordHash);
+
+/**
  * verifyCredentials({ portal, identifier, password, context: { ip, userAgent }, now?, clock?,
  *                     lockSettings? })
  * -> the account (without its password hash and lockout counters):
@@ -212,5 +222,6 @@ export const verifyCredentials = async ({
   // cost the same single lookup (AUTH-BR-04, AUTH-TC-146).
   const roles = await repository.findRoleCodes(account.id);
   const { passwordHash: _hash, failedLoginCount: _count, lockedUntil: _lock, ...user } = account;
-  return { ...user, roles };
+  // passwordStamp: what writeSignIn compares with the locked row (AUTH-007 review fix 1).
+  return { ...user, roles, passwordStamp: passwordStampOf(account) };
 };
