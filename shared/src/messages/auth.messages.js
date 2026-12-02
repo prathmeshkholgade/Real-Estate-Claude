@@ -100,6 +100,9 @@ export const authMessages = {
     resetPasswordSubject: 'Reset your {schoolShortName} password', // AUTH-BR-25 (assumed wording)
     resetPasswordText:
       'Someone asked to reset the password of your {schoolShortName} staff account. To choose a new password, open this link within {minutes} minutes: {link} It works once. If you did not ask for this, ignore this email; your password stays the same.', // AUTH-BR-25 (assumed wording)
+    invitationSubject: 'Set up your {schoolShortName} staff account', // AUTH-BR-38 (assumed wording)
+    invitationText:
+      'A staff account has been created for you at {schoolShortName}. To choose your password, open this link within {hours} hours: {link} It works once. If you did not expect this, ignore this email.', // AUTH-BR-38 (assumed wording)
   },
 
   // Success answers

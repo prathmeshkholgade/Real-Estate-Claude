@@ -24,10 +24,17 @@ import { getTestOutbox } from './auth.testOutbox.js';
 //   -> 200 { success: true, data: { link, token, sentAt } }: the reset link of the latest email the
 //      log-only sender "sent" to this address (compared lower-cased and trimmed, as accounts store
 //      it). 404 NOT_FOUND when no email to it holds a reset link.
+//
+// GET /api/test/invitation/latest-link/:email (AUTH-008)
+//   -> 200 { success: true, data: { link, token, sentAt } }: the invitation link of the latest
+//      email that holds one (a later reset email does not hide it); 404 NOT_FOUND when none.
 
 const CODE_IN_MESSAGE = new RegExp(`\\b(\\d{${AUTH_RULES.twoStepCodeLength}})\\b`);
 const RESET_LINK_IN_MESSAGE = new RegExp(
   String.raw`(\S+/reset-password\?token=([0-9a-f]{${LIMITS.auth.resetTokenLength}}))(?![0-9a-f])`,
+);
+const INVITATION_LINK_IN_MESSAGE = new RegExp(
+  String.raw`(\S+/accept-invitation\?token=([0-9a-f]{${LIMITS.auth.resetTokenLength}}))(?![0-9a-f])`,
 );
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
@@ -50,16 +57,18 @@ export const createTestHooksRouter = ({
     if (!code) throw new AppError('NOT_FOUND');
     sendSuccess(res, { code, sentAt: sms.sentAt.toISOString() });
   });
-  router.get('/password/latest-reset-link/:email', (req, res) => {
-    // The latest email to this address that holds a reset link: a later email of another kind
-    // (an invitation, AUTH-008) does not hide it. Emails are recorded only after their link's
-    // transaction committed (passwordReset.service.js sends after the commit).
+  // The latest email to this address that holds a link of this kind: a later email of another
+  // kind does not hide it. Emails are recorded only after their link's transaction committed
+  // (passwordReset.service.js and invitation.service.js send after the commit).
+  const latestLink = (pattern) => (req, res) => {
     const email = outbox.latest('email', String(req.params.email).trim().toLowerCase(), (m) =>
-      RESET_LINK_IN_MESSAGE.test(m.message),
+      pattern.test(m.message),
     );
-    const match = email && RESET_LINK_IN_MESSAGE.exec(email.message);
+    const match = email && pattern.exec(email.message);
     if (!match) throw new AppError('NOT_FOUND');
     sendSuccess(res, { link: match[1], token: match[2], sentAt: email.sentAt.toISOString() });
-  });
+  };
+  router.get('/password/latest-reset-link/:email', latestLink(RESET_LINK_IN_MESSAGE));
+  router.get('/invitation/latest-link/:email', latestLink(INVITATION_LINK_IN_MESSAGE));
   return router;
 };

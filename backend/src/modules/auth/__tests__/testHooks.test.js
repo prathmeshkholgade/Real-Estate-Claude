@@ -78,6 +78,56 @@ describe('reset links in the outbox (AUTH-TC-346, AUTH-007)', () => {
   });
 });
 
+describe('invitation links in the outbox (AUTH-TC-358, AUTH-008)', () => {
+  test('GET /invitation/latest-link/:email: the latest email that holds an invitation link', async () => {
+    const outbox = createOutbox();
+    const logger = { info: jest.fn() };
+    const sender = createLogEmailSender({ logger, outbox });
+    const invitation = 'cd'.repeat(32);
+    const reset = 'ef'.repeat(32);
+    await sender.send({
+      to: 'a@x.test',
+      subject: 's',
+      text: `Open http://alpha.localhost/accept-invitation?token=${invitation} within 72 hours.`,
+    });
+    // A later reset email to the same address does not hide the invitation (the other order below).
+    await sender.send({
+      to: 'a@x.test',
+      subject: 's',
+      text: `Open http://alpha.localhost/reset-password?token=${reset} within 30 minutes.`,
+    });
+    const router = createTestHooksRouter({ enabled: true, outbox });
+    const call = (path, email) => {
+      const layer = router.stack.find((l) => l.route?.path === path);
+      const res = { json: jest.fn(), status: jest.fn(() => res) };
+      try {
+        layer.route.stack[0].handle({ params: { email } }, res);
+        return res.json.mock.calls[0][0];
+      } catch (err) {
+        return err;
+      }
+    };
+    expect(call('/invitation/latest-link/:email', ' A@X.test ').data).toEqual({
+      link: `http://alpha.localhost/accept-invitation?token=${invitation}`,
+      token: invitation,
+      sentAt: expect.any(String),
+    });
+    expect(call('/password/latest-reset-link/:email', 'a@x.test').data.token).toBe(reset);
+    // The other order: a later invitation email does not hide the reset link.
+    const later = '12'.repeat(32);
+    await sender.send({
+      to: 'a@x.test',
+      subject: 's',
+      text: `Open http://alpha.localhost/accept-invitation?token=${later} within 72 hours.`,
+    });
+    expect(call('/password/latest-reset-link/:email', 'a@x.test').data.token).toBe(reset);
+    expect(call('/invitation/latest-link/:email', 'a@x.test').data.token).toBe(later);
+    expect(call('/invitation/latest-link/:email', 'b@x.test')).toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+});
+
 describe('loopback only (AUTH-TC-232)', () => {
   test.each([
     ['127.0.0.1', true],

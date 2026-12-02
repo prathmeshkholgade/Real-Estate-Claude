@@ -6,6 +6,7 @@ import {
 } from '../../utils/cookies.js';
 import { sendSuccess } from '../../utils/response.js';
 import * as authService from './auth.service.js';
+import * as invitationService from './invitation.service.js';
 import * as passwordResetService from './passwordReset.service.js';
 import * as sessionService from './session.service.js';
 import * as twoStepService from './twoStep.service.js';
@@ -60,6 +61,16 @@ export const forgotPassword = async (req, res) => {
 // POST /api/auth/password/reset (AUTH-007): no auto-login, no cookie.
 export const resetPassword = async (req, res) => {
   const { body } = await passwordResetService.resetPassword({
+    portal: req.portal,
+    body: req.validated.body,
+    context: requestContext(req),
+  });
+  sendSuccess(res, body);
+};
+
+// POST /api/auth/invitation/accept (AUTH-008): the first password; no auto-login, no cookie.
+export const acceptInvitation = async (req, res) => {
+  const { body } = await invitationService.acceptInvitation({
     portal: req.portal,
     body: req.validated.body,
     context: requestContext(req),

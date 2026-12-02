@@ -58,29 +58,34 @@ const isActiveStaff = (user, roles) =>
   user.status === ACTIVE && roles.some((code) => STAFF_ROLE_CODES.includes(code));
 
 // Why a link cannot be used now, or null. The same LINK_INVALID for every reason (README).
-const refusal = ({ link, user, purpose, schoolId, at, roles }) => {
+// `firstPassword` (the invitation, AUTH-008): an account that already has a password is refused.
+const refusal = ({ link, user, purpose, schoolId, at, roles, firstPassword = false }) => {
   if (!link || !user) return 'unknown';
   if (link.purpose !== purpose) return 'purpose';
   if (user.schoolId !== schoolId) return 'other_school';
   if (link.status !== 'pending') return 'ended';
   if (at.getTime() >= new Date(link.expiresAt).getTime()) return 'expired';
   if (roles && !isActiveStaff(user, roles)) return 'account';
+  if (firstPassword && user.passwordHash) return 'has_password';
   return null;
 };
 
 /**
  * THE password-setting step (AUTH-007 reset, AUTH-008 invitation):
  *   setPasswordFromLink({ portal, token, password, purpose, eventType, revokeReason?,
- *                         userChanges?, context?, now?, clock?, hash?, isCurrent? })
+ *                         userChanges?, firstPassword?, context?, now?, clock?, hash?, isCurrent? })
  * 1. finds the link by the hash of `token` (lock-free) and checks it is of `purpose`, of an
  *    account of the portal's school, pending and not expired, and that the account is active with
- *    a staff role; anything else -> 400 LINK_INVALID (nothing written). These checks come BEFORE
+ *    a staff role, and with `firstPassword` (the invitation, AUTH-008) that the account has no
+ *    password yet; anything else -> 400 LINK_INVALID (nothing written). These checks come BEFORE
  *    any password comparison, so the 422 below is never an answer about an unusable link (review
  *    fix 2);
  * 2. when the account already has a password, the new one must differ from it -> 422
  *    VALIDATION_ERROR fields.password = [authMessages.password.sameAsCurrent] (nothing written).
  *    Not limited per link (no column or event type to count it without a migration): only someone
- *    holding a live link (the account's email) can ask, and the link still expires in 30 minutes;
+ *    holding a live link (the account's email) can ask, and the link still expires (a reset link
+ *    after 30 minutes, an invitation after 72 hours; an invitation never reaches this check,
+ *    `firstPassword` refuses an account with a password);
  * 3. hashes the new password (slow, so before any lock);
  * 4. ONE transaction (users row locked first): checks again on the locked rows (link still
  *    pending and unexpired, account active with a staff role; the same-password check again if the
@@ -99,6 +104,7 @@ export const setPasswordFromLink = async ({
   eventType,
   revokeReason = null,
   userChanges = {},
+  firstPassword = false,
   context = {},
   now,
   clock = now ? () => now : () => new Date(),
@@ -110,7 +116,7 @@ export const setPasswordFromLink = async ({
   const found = await repository.findLinkByTokenHash(hashToken(token));
   // roles from the lock-free read: the account must already be usable here (review fix 2).
   const roles = found?.roles ?? [];
-  if (refusal({ ...found, roles, purpose, schoolId, at: wholeSecond(clock()) })) {
+  if (refusal({ ...found, roles, purpose, schoolId, firstPassword, at: wholeSecond(clock()) })) {
     throw linkInvalidError();
   }
 
@@ -123,7 +129,7 @@ export const setPasswordFromLink = async ({
     linkId: found.link.id,
     clock: () => wholeSecond(clock()),
     decide: async ({ user, link, roles, at }) => {
-      const why = refusal({ link, user, purpose, schoolId, at, roles });
+      const why = refusal({ link, user, purpose, schoolId, at, roles, firstPassword });
       if (why) return { refused: 'link' };
       if (
         user.passwordHash &&

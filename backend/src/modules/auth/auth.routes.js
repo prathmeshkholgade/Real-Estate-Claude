@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  acceptInvitationSchema,
   forgotPasswordSchema,
   loginSchema,
   resetPasswordSchema,
@@ -66,6 +67,15 @@ export const createAuthRouter = ({ limiter = authLimiter } = {}) => {
     requireSchoolPortal,
     validate({ body: resetPasswordSchema }),
     controller.resetPassword,
+  );
+  // AUTH-008: the first password from an invitation link (its own flow, never forgot/reset).
+  router.post(
+    '/invitation/accept',
+    limiter,
+    resolvePortal,
+    requireSchoolPortal,
+    validate({ body: acceptInvitationSchema }),
+    controller.acceptInvitation,
   );
   // AUTH-006: no authLimiter (README Common rules). Like every auth route, a host that is not an
   // active school is 404 SCHOOL_NOT_FOUND (no pointless refresh); authenticate then refuses with 401.

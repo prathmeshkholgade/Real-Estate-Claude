@@ -1,6 +1,6 @@
 # auth: status
 
-Last updated: 2026-12-02 (AUTH-007 done)
+Last updated: 2026-12-02 (AUTH-008 done)
 
 ## Now
 
@@ -27,7 +27,8 @@ Last updated: 2026-12-02 (AUTH-007 done)
 - Follow-up (final review): the first logins right after the API starts took 5–15 s in an isolated e2e run (warm server fast); check cold-start latency (DB pool, localhost resolution) during `/security-review`.
 - AUTH-006 done 2026-12-02: access token carries `sid`; `authenticate` reads session + account + roles in one PK statement and refuses revoked/ended sessions, other-school tokens, disabled and non-staff accounts (401); roles fresh from the DB; `authorize` / `requirePermission` (every listed, codes validated at build); `GET /api/auth/me` (404 on non-school hosts); JWT HS256 + required `exp`. Frontend `ProtectedRoute` (signed out → /login, no access → Home), startup restore retried on non-401 failures, return to the requested page (safe paths only). Developer decisions: session check on every request; no-access → Home. Tests AUTH-TC-300..335.
 - AUTH-007 done 2026-12-02 (backend; screens pending Figma AUTH-Q-002): forgot always answers the same (same work for every case; email sent after commit, a failure withdraws the link and still answers 200), 30-minute single-use hashed links built from school.slug + APP_BASE_DOMAIN [+ APP_PUBLIC_PORT], 3 per hour; reset sets the password (not the current one), unlocks, revokes every session and pending two-step attempt, and refuses a login whose password changed after its check; reusable `setPasswordFromLink`. Developer decisions: APP_PUBLIC_PORT, generic 200 on email failure, email text assumed. Tests AUTH-TC-336..351.
-- Next ticket: AUTH-008 (invitation, backend only).
+- AUTH-008 done 2026-12-02 (backend; screen pending Figma): `POST /api/auth/invitation/accept` sets the first password through `setPasswordFromLink` (`firstPassword`), staff accounts only (developer), no sign-in, lockout counters cleared; internal `createInvitation` (72 h hashed link, refuses unusable targets before any write: 409 has a password, 404 otherwise; inviter same school or super admin via the trigger; email after commit, withdrawn on failure). Open: inviter not on the event (no column; needs a migration), `users.create` check belongs to staff management. Tests AUTH-TC-352..362.
+- Next ticket: AUTH-009 (super admin on the platform portal, backend only).
 - Open design questions in figma.md (school colour theming, eye-off icon, branding failed state, description missing) and AUTH-Q-002, AUTH-Q-004.
 - Services must follow "Rules for services" in db.md (the school comes from the host; token lookups check the school; the inviter may create accounts), with tests. Map the trigger errors (`trg_*`) like the constraint names. Also apply "Notes for stage 4" in db.md (SMS stub outside production, email rule order).
 

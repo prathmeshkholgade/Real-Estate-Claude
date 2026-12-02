@@ -3,7 +3,7 @@ import { models, sequelize } from '../../models/index.js';
 import { mapAuthDbError } from './auth.dbErrors.js';
 import { findRoleCodes, recordAuthEvent } from './auth.repository.js';
 
-const { User, PasswordResetToken, SignInSession, LoginChallenge } = models;
+const { User, School, PasswordResetToken, SignInSession, LoginChallenge } = models;
 
 // Data access of the emailed single-use links (password_reset_tokens: purpose reset, AUTH-007, and
 // invitation, AUTH-008). Every MySQL constraint or trigger error is mapped with mapAuthDbError.
@@ -116,7 +116,71 @@ export const requestResetLink = ({ userId, clock, decide }) =>
   );
 
 /**
- * Undoes a link whose email could not be sent (review D2), in one transaction (users row first):
+ * Creates an invitation link (AUTH-008, AUTH-BR-38), in one transaction that writes only the link:
+ * 1. lock the users row of `userId` -> user { id, schoolId, email, status, passwordHash }; read its
+ *    school (plain, by primary key) -> { id, slug, shortName, status } | null and its role codes;
+ * 2. decide({ user, school, roles, at }) -> { refused } | { row: { tokenHash, expiresAt,
+ *    requestedIp, requestedByUserId }, url } (invitation.service.js; it writes nothing). A refusal
+ *    returns before any write: nothing is superseded, inserted or sent (review fix 1). `at` comes
+ *    from `clock()`, read after the row lock;
+ * 3. find the account's pending link (any purpose) with a plain read and end it by primary key
+ *    (`superseded`; the gap-lock pattern, db.md), then INSERT the invitation. The BEFORE INSERT
+ *    trigger trg_password_reset_tokens_same_school refuses an inviter of another school (a super
+ *    admin is allowed) or an unknown inviter: mapped to 404 NOT_FOUND and the whole transaction
+ *    (the supersede too) rolls back. The trigger and the FK check read the inviter's users row with
+ *    a shared lock: two admins inviting each other's accounts at the same moment could deadlock
+ *    (rare; the 1213 retry covers it).
+ * No hourly limit (purpose reset only, db.md). The event and the email come after the commit (as
+ * requestResetLink); a failed send is undone by withdrawResetLink.
+ * -> { refused } | { at, linkId, supersededId | null, user: { id, email, schoolId }, school, url }
+ */
+export const createInvitationLink = ({ userId, clock, decide }) =>
+  mapped(() =>
+    transactionWithRetry(async (transaction) => {
+      const user = await lockUser(userId, transaction);
+      const school =
+        user?.schoolId != null
+          ? await School.findByPk(user.schoolId, {
+              attributes: ['id', 'slug', 'shortName', 'status'],
+              transaction,
+              raw: true,
+            })
+          : null;
+      const roles = user ? await findRoleCodes(userId, { transaction }) : [];
+      const at = clock();
+      const decision = decide({ user: user ?? null, school, roles, at });
+      if (decision.refused) return { refused: decision.refused };
+      const pending = await PasswordResetToken.findOne({
+        where: { userId, status: 'pending' },
+        attributes: ['id'],
+        transaction,
+        raw: true,
+      });
+      if (pending) {
+        await PasswordResetToken.update(
+          { status: 'superseded', endedAt: at },
+          { where: { id: pending.id }, transaction },
+        );
+      }
+      const row = await PasswordResetToken.create(
+        { userId, purpose: 'invitation', ...decision.row, createdAt: at },
+        { transaction },
+      );
+      return {
+        at,
+        linkId: row.id,
+        supersededId: pending?.id ?? null,
+        user: { id: user.id, email: user.email, schoolId: user.schoolId },
+        school,
+        url: decision.url,
+      };
+    }),
+  );
+
+/**
+ * Undoes a link whose email could not be sent (review D2), in one transaction (users row first).
+ * Purpose-agnostic despite its name: forgot (reset links) and createInvitation (invitation links)
+ * both use it. It
  * DELETEs the link `linkId` by primary key; if it was still the live link, the link it superseded
  * (`restoreId`) becomes pending again, exactly as it was before the request. If a newer request has
  * superseded `linkId` meanwhile, only `linkId` is deleted (the newer link stays live).
