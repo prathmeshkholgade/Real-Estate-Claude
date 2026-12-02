@@ -12,7 +12,7 @@ import { AppError } from '../../utils/AppError.js';
 import { hashToken, hashTwoStepCode } from '../../utils/jwt.js';
 import * as authRepository from './auth.repository.js';
 import { getSenders } from './auth.senders.js';
-import { maskMobile, prepareSignIn } from './signIn.service.js';
+import { assertAccessToken, maskMobile, prepareSignIn } from './signIn.service.js';
 import * as repository from './twoStep.repository.js';
 
 // Two-step verification of admin roles on a school portal (AUTH-004, AUTH-BR-11..18):
@@ -302,7 +302,7 @@ export const verifyTwoStep = async ({
   );
 
   if (outcome.kind !== 'passed') throwFor(outcome);
-  return prepared.result;
+  return assertAccessToken(prepared.result);
 };
 
 /**

@@ -122,7 +122,12 @@ export const refreshSession = async ({ portal, refreshToken, context = {}, now, 
 
       // Everything that can fail before anything is written (permissions, tokens).
       const permissions = await loadPermissions(roles);
-      const accessToken = signAccessToken({ userId: account.id, schoolId: school.id, roles });
+      const accessToken = signAccessToken({
+        userId: account.id,
+        schoolId: school.id,
+        roles,
+        sessionId: session.id,
+      });
       const refresh = signRefreshToken({
         userId: account.id,
         expiresAt: new Date(session.expiresAt),

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { joiResolver } from '@hookform/resolvers/joi';
 import { loginSchema, VALIDATION_OPTIONS } from '@real-estate/shared';
 import {
@@ -30,6 +30,8 @@ import {
   selectLoginNotice,
   selectLoginNoticeTone,
 } from '../../store/authSlice.js';
+import { useRestoreAfterFailedStart } from '../../hooks/useRestoreAfterFailedStart.js';
+import { returnFromOf, returnPathOf } from '../../store/returnPath.js';
 import styles from './Login.module.css';
 
 // The form's fields in screen order: a server error is shown under one of these, and the focus
@@ -94,6 +96,10 @@ export default function Login() {
   });
   const [login] = useLoginMutation();
   const navigate = useNavigate();
+  const location = useLocation();
+  // The page asked for before /login (ProtectedRoute), safe paths only (AUTH-006 review).
+  const returnFrom = returnFromOf(location.state?.from);
+  const restoring = useRestoreAfterFailedStart();
   const dispatch = useDispatch();
   const loginNotice = useSelector(selectLoginNotice);
   const loginNoticeTone = useSelector(selectLoginNoticeTone);
@@ -146,8 +152,11 @@ export default function Login() {
     setAlert(null);
     try {
       const result = await login(values).unwrap();
-      if (result?.status === LOGIN_STATUS.SIGNED_IN) navigate('/', { replace: true });
-      else if (result?.status === LOGIN_STATUS.TWO_STEP_REQUIRED) navigate('/login/verify');
+      if (result?.status === LOGIN_STATUS.SIGNED_IN) {
+        navigate(returnPathOf(returnFrom), { replace: true });
+      } else if (result?.status === LOGIN_STATUS.TWO_STEP_REQUIRED) {
+        navigate('/login/verify', { state: { from: returnFrom } });
+      }
     } catch (loginError) {
       if (isSchoolNotFound(loginError)) {
         setSchoolMissing(true);
@@ -179,7 +188,7 @@ export default function Login() {
   };
   const onSubmit = (event) => {
     // Locked: Enter in a field (or any other submit) sends nothing; Log in is disabled anyway.
-    if (locked) {
+    if (locked || restoring) {
       event.preventDefault();
       return undefined;
     }
@@ -251,7 +260,13 @@ export default function Login() {
             Forgot password?
           </TertiaryButton>
         </div>
-        <PrimaryButton type="submit" size="L" fullWidth loading={busy} disabled={locked}>
+        <PrimaryButton
+          type="submit"
+          size="L"
+          fullWidth
+          loading={busy}
+          disabled={locked || restoring}
+        >
           Log in
         </PrimaryButton>
         <p className={styles.securityNote}>Protected by two-step verification for admin roles.</p>

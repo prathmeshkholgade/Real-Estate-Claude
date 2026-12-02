@@ -130,6 +130,7 @@ describe('refreshSession: rotation (AUTH-TC-241)', () => {
     expect(payload.sub).toBe('41');
     expect(payload.schoolId).toBe(7);
     expect(payload.roles).toEqual(['teacher']);
+    expect(payload.sid).toBe(900); // the same sign-in session (AUTH-006)
     expect(result.body.user).toMatchObject({
       id: 41,
       fullName: 'Ravi Kumar',

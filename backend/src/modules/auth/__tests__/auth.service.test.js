@@ -10,6 +10,7 @@ const repository = {
   createSignIn: jest.fn(),
   findPermissionCodes: jest.fn(),
   updateLockState: jest.fn(),
+  findAccountById: jest.fn(),
 };
 const password = { hashPassword: jest.fn(), verifyPassword: jest.fn() };
 
@@ -23,7 +24,7 @@ const DUMMY_HASH = '$2b$12$dummy.hash.for.unknown.accounts.only.................
 password.hashPassword.mockResolvedValue(DUMMY_HASH);
 
 const { verifyCredentials } = await import('../credentials.service.js');
-const { login, maskMobile } = await import('../auth.service.js');
+const { getMe, login, maskMobile, signIn } = await import('../auth.service.js');
 const { env } = await import('../../../config/env.js');
 const { verifyAccessToken } = await import('../../../utils/jwt.js');
 
@@ -64,7 +65,11 @@ beforeEach(() => {
   for (const fn of [...Object.values(repository), password.verifyPassword, twoStep.startTwoStep])
     fn.mockReset();
   repository.findPermissionCodes.mockResolvedValue(['students.view']);
-  repository.createSignIn.mockResolvedValue({ signInSessionId: 1 });
+  // Like the real writeSignIn: the access token is signed with the new session id (AUTH-006).
+  repository.createSignIn.mockImplementation(async (record) => {
+    record.onSessionCreated?.(1);
+    return { signInSessionId: 1 };
+  });
   // The lockout transaction (AUTH-003) on an unlocked account with no wrong passwords (null: an
   // unknown identifier): its events go to recordAuthEvent like the real repository's (lockout
   // itself: lockout.service.test.js).
@@ -294,7 +299,12 @@ describe('login: decisions after the right password (AUTH-TC-123)', () => {
     expect(result.body).not.toHaveProperty('refreshToken');
     expect(JSON.stringify(result.body)).not.toContain(result.refreshCookie.token);
     const payload = verifyAccessToken(result.body.accessToken);
-    expect(payload).toMatchObject({ sub: '41', schoolId: 7, roles: ['accountant', 'teacher'] });
+    expect(payload).toMatchObject({
+      sub: '41',
+      schoolId: 7,
+      roles: ['accountant', 'teacher'],
+      sid: 1,
+    });
     expect(result.body.user).toEqual({
       id: 41,
       fullName: 'Meera Nair',
@@ -347,4 +357,28 @@ describe('maskMobile (AUTH-TC-124)', () => {
     ['+916000000001', '+91 60000 ••••1'],
     [null, null],
   ])('%s -> %s', (mobile, masked) => expect(maskMobile(mobile)).toBe(masked));
+});
+
+describe('getMe and the access token guard (AUTH-TC-327)', () => {
+  test('an account deleted after authenticate passed -> 401 UNAUTHORIZED, no permission read', async () => {
+    repository.findAccountById.mockResolvedValue(null);
+    await expect(
+      getMe({ user: { id: 41, schoolId: 7, roles: ['teacher'], sessionId: 900 }, school }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED', status: 401 });
+    expect(repository.findPermissionCodes).not.toHaveBeenCalled();
+  });
+
+  test('an account now of another school -> 401', async () => {
+    repository.findAccountById.mockResolvedValue({ ...account(), schoolId: 8 });
+    await expect(
+      getMe({ user: { id: 41, schoolId: 7, roles: ['teacher'], sessionId: 900 }, school }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+  });
+
+  test('signIn refuses to answer without an access token (a repository that never signed it)', async () => {
+    repository.createSignIn.mockResolvedValue({ signInSessionId: 1 }); // no onSessionCreated call
+    await expect(
+      signIn({ user: { ...account(), roles: ['teacher'] }, school, keepLoggedIn: false, context }),
+    ).rejects.toThrow(/access token/);
+  });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useDispatch, useSelector } from 'react-redux';
-import { Navigate, useNavigate } from 'react-router';
+import { Navigate, useLocation, useNavigate } from 'react-router';
 import { joiResolver } from '@hookform/resolvers/joi';
 import {
   AUTH_RULES,
@@ -32,6 +32,7 @@ import {
 } from '../../api/authApi.js';
 import { SchoolAccessNote, SchoolBrandMessage } from '../../components/SchoolBrand/SchoolBrand.jsx';
 import { selectTwoStep, twoStepEnded, twoStepUpdated } from '../../store/authSlice.js';
+import { returnFromOf, returnPathOf } from '../../store/returnPath.js';
 import styles from './TwoStepVerification.module.css';
 
 // How long the Success state ("Verified / Opening your dashboard…") shows before Home opens.
@@ -115,6 +116,10 @@ export default function TwoStepVerification() {
   const challenge = useSelector(selectTwoStep);
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  // The page asked for before /login, carried here by Login (AUTH-006 review); safe paths only.
+  const fromState = useLocation().state?.from;
+  const returnFrom = returnFromOf(fromState);
+  const returnTo = returnPathOf(fromState);
   const { data: branding, error: brandingError } = useGetBrandingQuery(undefined, {
     refetchOnMountOrArgChange: true,
   });
@@ -151,14 +156,14 @@ export default function TwoStepVerification() {
   // answer arrived; `verified` is the page's own copy for the Success display).
   useEffect(() => {
     if (!verified) return undefined;
-    const timer = setTimeout(() => navigate('/', { replace: true }), SUCCESS_REDIRECT_MS);
+    const timer = setTimeout(() => navigate(returnTo, { replace: true }), SUCCESS_REDIRECT_MS);
     return () => clearTimeout(timer);
-  }, [verified, navigate]);
+  }, [verified, navigate, returnTo]);
 
   if (schoolMissing || isSchoolNotFound(brandingError)) return <NotFound />;
   // No attempt in memory (reload, typed URL, or the attempt ended): back to /login.
   const shown = challenge ?? verified;
-  if (!shown) return <Navigate to="/login" replace />;
+  if (!shown) return <Navigate to="/login" replace state={{ from: returnFrom }} />;
 
   const endAttempt = (message) => dispatch(twoStepEnded({ notice: message }));
 

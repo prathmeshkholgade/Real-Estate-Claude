@@ -7,17 +7,29 @@ const ALGORITHM = 'HS256';
 const HOUR_MS = 60 * 60 * 1000;
 
 // Access token: short-lived (JWT_ACCESS_EXPIRES_IN), sent as "Authorization: Bearer <token>".
-// Carries the account id (sub), its school (null for a super admin, AUTH-BR-01) and role codes.
-// The school in the token is the only school a request may act on (AUTH-BR-35).
-export const signAccessToken = ({ userId, schoolId = null, roles = [] }) =>
-  jwt.sign({ schoolId, roles }, env.JWT_ACCESS_SECRET, {
+// Carries the account id (sub), its school (null for a super admin, AUTH-BR-01), the role codes
+// at issue time (informational: authenticate reads the account's roles fresh) and `sid`, the id of
+// its sign-in session (sign_in_sessions.id, AUTH-006): authenticate refuses the token as soon as
+// that session is revoked or past its end. The school in the token is the only school a request
+// may act on (AUTH-BR-35). Throws when sessionId is not a positive integer.
+export const signAccessToken = ({ userId, schoolId = null, roles = [], sessionId }) => {
+  const sid = Number(sessionId);
+  if (!Number.isSafeInteger(sid) || sid < 1) {
+    throw new TypeError('signAccessToken: sessionId must be a positive integer');
+  }
+  return jwt.sign({ schoolId, roles, sid }, env.JWT_ACCESS_SECRET, {
     algorithm: ALGORITHM,
     subject: String(userId),
     expiresIn: env.JWT_ACCESS_EXPIRES_IN,
   });
+};
 
-export const verifyAccessToken = (token) =>
-  jwt.verify(token, env.JWT_ACCESS_SECRET, { algorithms: [ALGORITHM] });
+// Refuses (throws) a token without a numeric exp: jsonwebtoken would accept one that never expires.
+export const verifyAccessToken = (token) => {
+  const payload = jwt.verify(token, env.JWT_ACCESS_SECRET, { algorithms: [ALGORITHM] });
+  if (typeof payload?.exp !== 'number') throw new jwt.JsonWebTokenError('jwt exp required');
+  return payload;
+};
 
 // The absolute end of a new sign-in session (AUTH-BR-20): 12 hours, or 30 days with
 // "Keep me logged in". Stored in sign_in_sessions.expires_at and never extended by a refresh.

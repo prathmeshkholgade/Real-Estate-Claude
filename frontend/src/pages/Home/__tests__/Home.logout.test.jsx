@@ -45,17 +45,11 @@ const useApi = ({ logout = () => new HttpResponse(null, { status: 204 }) } = {})
 const logOutButton = () => screen.getByRole('button', { name: authMessages.labels.logOut });
 
 describe('Home: Log out (AUTH-005)', () => {
-  test('signed in: the shared Log out label is shown; signed out: no button', async () => {
-    const { unmount } = renderWithProviders(null, { route: '/', preloadedState: SIGNED_IN });
+  // Signed out, Home is not shown at all (AUTH-006: /login, ProtectedRoute.test.jsx).
+  test('signed in: the shared Log out label is shown', async () => {
+    renderWithProviders(null, { route: '/', preloadedState: SIGNED_IN });
     expect(await screen.findByRole('heading', { name: 'Real Estate' })).toBeInTheDocument();
     expect(logOutButton()).toBeEnabled();
-    unmount();
-
-    renderWithProviders(null, { route: '/' });
-    expect(await screen.findByRole('heading', { name: 'Real Estate' })).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: authMessages.labels.logOut }),
-    ).not.toBeInTheDocument();
   });
 
   test('Log out: POST /logout, /login opens with the logged-out notice (info tone) once', async () => {
@@ -100,8 +94,8 @@ describe('Home: Log out (AUTH-005)', () => {
     await userEvent.click(await screen.findByRole('button', { name: authMessages.labels.logOut }));
     expect(await screen.findByText(authMessages.success.loggedOut)).toBeInTheDocument();
 
-    await act(() => router.navigate('/'));
-    expect(await screen.findByRole('heading', { name: 'Real Estate' })).toBeInTheDocument();
+    await act(() => router.navigate('/elsewhere'));
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
     await act(() => router.navigate('/login'));
 
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();

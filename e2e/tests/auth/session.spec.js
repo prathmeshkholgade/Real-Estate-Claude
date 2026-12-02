@@ -40,6 +40,14 @@ const expectHome = async (page, { signedIn }) => {
   else await expect(logOutButton(page)).toHaveCount(0);
 };
 
+// Signed out, the protected Home is never shown: the document ends on /login (AUTH-006).
+const expectLoginAfterProtectedHome = async (page) => {
+  await expect(new LoginPage(page).heading).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe('/login');
+  await expect(page.getByRole('heading', { level: 1, name: 'Real Estate' })).toHaveCount(0);
+  await expect(logOutButton(page)).toHaveCount(0);
+};
+
 /** Logs in on /login with "Keep me logged in" and waits for Home. */
 const logIn = async (page, account) => {
   const login = new LoginPage(page);
@@ -148,11 +156,12 @@ test.describe('AUTH-005 session restore, refresh and log out', () => {
     expect(replay.status()).toBe(401);
     expect((await replay.json()).error.code).toBe(ERROR_CODES.SESSION_EXPIRED.code);
 
-    // A reload on Home stays signed out (no route protection before AUTH-006: Home, no Log out).
+    // Opening Home again stays signed out: the startup refresh is refused and the protected Home
+    // sends the person to /login (AUTH-006, developer 2026-12-02).
     const restore = page.waitForResponse(isPath(REFRESH_PATH));
     await page.goto('/');
     expect((await restore).status()).toBe(401);
-    await expectHome(page, { signedIn: false });
+    await expectLoginAfterProtectedHome(page);
   });
 
   test('a logout that fails on the network is retried on the next start, with no restore', async ({
@@ -182,7 +191,7 @@ test.describe('AUTH-005 session restore, refresh and log out', () => {
     const retried = page.waitForResponse(isPath(LOGOUT_PATH));
     await page.goto('/');
     expect((await retried).status()).toBe(204);
-    await expectHome(page, { signedIn: false });
+    await expectLoginAfterProtectedHome(page);
     expect(refreshCalls).toEqual([]);
     expect(await pendingFlag()).toBeNull();
 

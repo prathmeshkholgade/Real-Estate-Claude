@@ -79,3 +79,9 @@ export const logout = async (req, res) => {
   clearRefreshCookie(res);
   res.status(204).end();
 };
+
+// GET /api/auth/me (AUTH-006): after authenticate (which resolved the portal and checked that the
+// token's school is the host's).
+export const me = async (req, res) => {
+  sendSuccess(res, await authService.getMe({ user: req.user, school: req.portal.school }));
+};

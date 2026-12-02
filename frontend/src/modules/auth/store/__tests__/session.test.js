@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/react';
 import { jest } from '@jest/globals';
 import { http, HttpResponse } from 'msw';
 import { server, API } from '../../../../test/server.js';
@@ -7,7 +8,13 @@ import { REFRESH_LOCK_NAME, REFRESH_LOCK_TIMEOUTS } from '../../../../services/a
 import { hasPendingLogout, markPendingLogout, PENDING_LOGOUT_KEY } from '../pendingLogout.js';
 import { authApi } from '../../api/authApi.js';
 import { credentialsSet, loggedOut } from '../authSlice.js';
-import { LOGIN_PAGE, PUBLIC_AUTH_PAGES, restoreSession, watchSessionEnd } from '../session.js';
+import {
+  LOGIN_PAGE,
+  PUBLIC_AUTH_PAGES,
+  RESTORE_RETRY_DELAYS_MS,
+  restoreSession,
+  watchSessionEnd,
+} from '../session.js';
 
 const USER = { id: 7, email: 'e2e.teacher@greenfield.example', roles: ['teacher'] };
 
@@ -56,7 +63,9 @@ describe('restoreSession: the startup refresh (AUTH-005)', () => {
     server.use(http.post(`${API}/auth/refresh`, () => HttpResponse.error()));
     const store = makeStore();
 
-    await expect(restoreSession(store, { pathname: '/' })).resolves.toBeUndefined();
+    await expect(
+      restoreSession(store, { pathname: '/', retryDelaysMs: [] }),
+    ).resolves.toBeUndefined();
     expect(store.getState().auth.accessToken).toBeNull();
   });
 
@@ -104,6 +113,150 @@ describe('restoreSession: the startup refresh (AUTH-005)', () => {
 
     expect(refresh.count).toBe(0);
     expect(store.getState().auth.accessToken).toBe('kept');
+  });
+});
+
+describe('restoreSession: auth.restoreStatus and the bounded retries (AUTH-006 review)', () => {
+  const failing = (status) => () =>
+    status === 'network' ? HttpResponse.error() : HttpResponse.json({ success: false }, { status });
+  const answersInTurn = (counter, answers) =>
+    http.post(`${API}/auth/refresh`, () => {
+      counter.count += 1;
+      return answers[Math.min(counter.count, answers.length) - 1]();
+    });
+  const pause = (ms) =>
+    new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
+
+  test('pending while the refresh runs; idle after 200 or 401 SESSION_EXPIRED', async () => {
+    for (const answer of [ok, expired]) {
+      let seen = null;
+      server.use(
+        http.post(`${API}/auth/refresh`, () => {
+          seen = store.getState().auth.restoreStatus;
+          return answer();
+        }),
+      );
+      const store = makeStore();
+      await restoreSession(store, { pathname: '/' });
+      expect(seen).toBe('pending');
+      expect(store.getState().auth.restoreStatus).toBe('idle');
+    }
+  });
+
+  test('pending while a pending logout is retried, idle after it (never retried)', async () => {
+    markPendingLogout();
+    let seen = null;
+    server.use(
+      http.post(`${API}/auth/logout`, () => {
+        seen = store.getState().auth.restoreStatus;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const store = makeStore();
+    await restoreSession(store, { pathname: '/' });
+    expect(seen).toBe('pending');
+    expect(store.getState().auth.restoreStatus).toBe('idle');
+  });
+
+  test('never set when the restore is skipped (public page, token already held)', async () => {
+    const store = makeStore();
+    const seen = [];
+    store.subscribe(() => seen.push(store.getState().auth.restoreStatus));
+    await restoreSession(store, { pathname: '/login' });
+    const signedIn = makeStore({ auth: { accessToken: 'kept', user: USER } });
+    signedIn.subscribe(() => seen.push(signedIn.getState().auth.restoreStatus));
+    await restoreSession(signedIn, { pathname: '/' });
+    expect(seen).toEqual([]);
+    expect(store.getState().auth.restoreStatus).toBe('idle');
+  });
+
+  test.each([[429], [500], [503], [404], ['network']])(
+    'a failure (%s) stays pending and is retried; a later 200 restores the session',
+    async (status) => {
+      const refresh = { count: 0 };
+      server.use(answersInTurn(refresh, [failing(status), failing(status), ok]));
+      const store = makeStore();
+
+      await restoreSession(store, { pathname: '/', retryDelaysMs: [5, 5, 5] });
+      // main.jsx renders here: one attempt done, still pending, nothing cleared.
+      expect(refresh.count).toBe(1);
+      expect(store.getState().auth).toMatchObject({ accessToken: null, restoreStatus: 'pending' });
+
+      await waitFor(() => expect(store.getState().auth.accessToken).toBe('restored'));
+      expect(refresh.count).toBe(3);
+      expect(store.getState().auth.restoreStatus).toBe('idle');
+    },
+  );
+
+  test('429, then 401 SESSION_EXPIRED: signed out, idle, no more retries', async () => {
+    const refresh = { count: 0 };
+    server.use(answersInTurn(refresh, [failing(429), expired, ok]));
+    const store = makeStore();
+
+    await restoreSession(store, { pathname: '/', retryDelaysMs: [5, 5, 5] });
+    await waitFor(() => expect(refresh.count).toBe(2));
+    await waitFor(() => expect(store.getState().auth.restoreStatus).toBe('idle'));
+    await pause(30);
+    expect(refresh.count).toBe(2);
+    expect(store.getState().auth.accessToken).toBeNull();
+  });
+
+  test('every retry failing: failed after 1 + retryDelaysMs.length attempts, then nothing more', async () => {
+    const refresh = { count: 0 };
+    server.use(answersInTurn(refresh, [failing(500)]));
+    const store = makeStore();
+
+    await restoreSession(store, { pathname: '/', retryDelaysMs: [5, 5] });
+    await waitFor(() => expect(store.getState().auth.restoreStatus).toBe('failed'));
+    await pause(30);
+    expect(refresh.count).toBe(3);
+    expect(store.getState().auth.accessToken).toBeNull();
+  });
+
+  test('the default waits are 1, 2, 4 and 8 s (fake timers)', async () => {
+    expect(RESTORE_RETRY_DELAYS_MS).toEqual([1000, 2000, 4000, 8000]);
+    jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick', 'setImmediate'] });
+    try {
+      const refresh = { count: 0 };
+      server.use(answersInTurn(refresh, [failing(503)]));
+      const store = makeStore();
+      await restoreSession(store, { pathname: '/' });
+      expect(refresh.count).toBe(1);
+      for (const [wait, count] of [
+        [1000, 2],
+        [2000, 3],
+        [4000, 4],
+        [8000, 5],
+      ]) {
+        await jest.advanceTimersByTimeAsync(wait - 1);
+        expect(refresh.count).toBe(count - 1);
+        await jest.advanceTimersByTimeAsync(1);
+        await waitFor(() => expect(refresh.count).toBe(count));
+      }
+      await waitFor(() => expect(store.getState().auth.restoreStatus).toBe('failed'));
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(refresh.count).toBe(5);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a retry stops when a sign-in or a logout happened meanwhile', async () => {
+    for (const meanwhile of [
+      (store) => store.dispatch(credentialsSet({ accessToken: 'login', user: USER })),
+      (store) => store.dispatch(loggedOut()),
+    ]) {
+      const refresh = { count: 0 };
+      server.use(answersInTurn(refresh, [failing(500), ok]));
+      const store = makeStore();
+      await restoreSession(store, { pathname: '/', retryDelaysMs: [20] });
+      meanwhile(store);
+      await pause(50);
+      expect(refresh.count).toBe(1);
+      expect(store.getState().auth.restoreStatus).toBe('idle');
+    }
   });
 });
 
@@ -162,6 +315,7 @@ describe('restoreSession: review fixes (AUTH-005)', () => {
       twoStep: null,
       loginNotice: 'kept notice',
       loginNoticeTone: 'info',
+      restoreStatus: 'idle',
     },
   };
 
@@ -175,10 +329,13 @@ describe('restoreSession: review fixes (AUTH-005)', () => {
     const store = makeStore(NOTICE_STATE);
     const before = store.getState().auth;
 
-    await expect(restoreSession(store, { pathname: '/' })).resolves.toBeUndefined();
+    // No retries here (AUTH-006 review: the retries have their own tests).
+    await expect(
+      restoreSession(store, { pathname: '/', retryDelaysMs: [] }),
+    ).resolves.toBeUndefined();
 
     expect(refresh.count).toBe(1);
-    expect(store.getState().auth).toEqual(before);
+    expect(store.getState().auth).toEqual({ ...before, restoreStatus: 'failed' });
   });
 
   test('a lock that is never granted: restore still settles, no refresh sent', async () => {
@@ -189,7 +346,7 @@ describe('restoreSession: review fixes (AUTH-005)', () => {
     server.use(refreshAnswer(refresh, ok));
     const store = makeStore();
 
-    const restoring = restoreSession(store, { pathname: '/' });
+    const restoring = restoreSession(store, { pathname: '/', retryDelaysMs: [] });
     await jest.advanceTimersByTimeAsync(REFRESH_LOCK_TIMEOUTS.lockWaitMs + 100);
 
     await expect(restoring).resolves.toBeUndefined();
@@ -202,7 +359,7 @@ describe('restoreSession: review fixes (AUTH-005)', () => {
     server.use(http.post(`${API}/auth/refresh`, () => new Promise(() => {})));
     const store = makeStore();
 
-    const restoring = restoreSession(store, { pathname: '/' });
+    const restoring = restoreSession(store, { pathname: '/', retryDelaysMs: [] });
     await jest.advanceTimersByTimeAsync(REFRESH_LOCK_TIMEOUTS.requestMs + 100);
 
     await expect(restoring).resolves.toBeUndefined();

@@ -45,7 +45,8 @@ export const buildMe = (user, school, permissions) => ({
 
 /**
  * Everything of a sign-in that can fail without writing anything (AUTH-TC-147): the permissions,
- * the access token, the refresh token and its session end. -> { record, result }:
+ * the refresh token and its session end (the access token is signed by record.onSessionCreated,
+ * called by writeSignIn with the new session id). -> { record, result }:
  * record = the rows to write (repository.createSignIn / writeSignIn; the refresh token only as its
  * hash), result = { body, refreshCookie: { token, keepLoggedIn, expiresAt } } to answer once the
  * rows are committed. loadPermissions is replaceable for tests.
@@ -80,13 +81,20 @@ export const prepareSignIn = async ({
   const permissions = await loadPermissions(user.roles);
   const endSessionId = await previousSessionOf(previousRefreshToken, user.id);
   const me = buildMe(user, school, permissions);
-  const accessToken = signAccessToken({
-    userId: user.id,
-    schoolId: user.schoolId ?? null,
-    roles: user.roles,
-  });
   const expiresAt = signInSessionExpiresAt({ keepLoggedIn, now });
   const refresh = signRefreshToken({ userId: user.id, expiresAt });
+  // The access token names its sign-in session (sid, AUTH-006), whose id exists only once
+  // writeSignIn has inserted it: writeSignIn calls onSessionCreated(id) inside its transaction, so
+  // a failure there rolls the sign-in back (signing is synchronous, HS256).
+  const body = { status: 'signed_in', accessToken: null, user: me };
+  const onSessionCreated = (signInSessionId) => {
+    body.accessToken = signAccessToken({
+      userId: user.id,
+      schoolId: user.schoolId ?? null,
+      roles: user.roles,
+      sessionId: signInSessionId,
+    });
+  };
   return {
     record: {
       user,
@@ -102,9 +110,10 @@ export const prepareSignIn = async ({
       },
       endSessionId,
       now,
+      onSessionCreated,
     },
     result: {
-      body: { status: 'signed_in', accessToken, user: me },
+      body,
       refreshCookie: { token: refresh.token, keepLoggedIn, expiresAt: refresh.expiresAt },
     },
   };
@@ -116,10 +125,19 @@ export const prepareSignIn = async ({
  * its own locked transaction (twoStep.service.js). -> { body, refreshCookie }; the refresh token
  * goes only into the cookie, never into the body.
  */
+// A programming-error guard (writeSignIn always calls onSessionCreated or throws): never answer a
+// sign-in without its access token.
+export const assertAccessToken = (result) => {
+  if (typeof result?.body?.accessToken !== 'string' || !result.body.accessToken) {
+    throw new Error('sign-in finished without an access token');
+  }
+  return result;
+};
+
 export const signIn = async (args) => {
   // Everything that can fail runs BEFORE createSignIn commits, so a failure never leaves a session,
   // refresh token and login_succeeded event behind without an answer (AUTH-TC-147).
   const { record, result } = await prepareSignIn(args);
   await repository.createSignIn(record);
-  return result;
+  return assertAccessToken(result);
 };

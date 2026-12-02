@@ -9,23 +9,44 @@ import {
 } from '../jwt.js';
 import { refreshCookieOptions, clearRefreshCookieOptions } from '../cookies.js';
 import { hashPassword, verifyPassword } from '../password.js';
+import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.js';
 
 const HOUR = 60 * 60 * 1000;
 const inHours = (h) => new Date(Date.now() + h * HOUR);
 
 describe('jwt utils', () => {
-  test('access token carries subject, schoolId and roles (AUTH-TC-056)', () => {
+  test('verifyAccessToken refuses a token without a numeric exp (AUTH-TC-326)', () => {
+    const noExp = jwt.sign({ schoolId: 2, roles: [], sid: 1 }, env.JWT_ACCESS_SECRET, {
+      algorithm: 'HS256',
+      subject: '5',
+    });
+    expect(() => verifyAccessToken(noExp)).toThrow();
+  });
+
+  test('access token carries subject, schoolId, roles and the session id sid (AUTH-TC-056, AUTH-TC-305)', () => {
     const payload = verifyAccessToken(
-      signAccessToken({ userId: 5, schoolId: 2, roles: ['teacher'] }),
+      signAccessToken({ userId: 5, schoolId: 2, roles: ['teacher'], sessionId: 900 }),
     );
     expect(payload.sub).toBe('5');
     expect(payload.schoolId).toBe(2);
     expect(payload.roles).toEqual(['teacher']);
+    expect(payload.sid).toBe(900);
   });
 
+  test.each([undefined, null, 0, -1, 1.5, 'abc'])(
+    'an access token without a valid session id (%p) is never issued (AUTH-TC-305)',
+    (sessionId) => {
+      expect(() => signAccessToken({ userId: 5, schoolId: 2, roles: [], sessionId })).toThrow(
+        TypeError,
+      );
+    },
+  );
+
   test('a super admin access token has schoolId null (AUTH-TC-056)', () => {
-    const payload = verifyAccessToken(signAccessToken({ userId: 1, roles: ['super_admin'] }));
+    const payload = verifyAccessToken(
+      signAccessToken({ userId: 1, roles: ['super_admin'], sessionId: 1 }),
+    );
     expect(payload.schoolId).toBeNull();
   });
 

@@ -8,7 +8,7 @@ import {
 import { AppError } from '../../utils/AppError.js';
 import * as repository from './auth.repository.js';
 import { verifyCredentials } from './credentials.service.js';
-import { signIn } from './signIn.service.js';
+import { buildMe as buildMeOf, signIn } from './signIn.service.js';
 import { startTwoStep } from './twoStep.service.js';
 
 // maskMobile, buildMe and signIn live in signIn.service.js (shared with the two-step verification).
@@ -61,4 +61,16 @@ export const login = async ({ portal, body, context = {}, previousRefreshToken }
   if (needsTwoStep) return startTwoStep({ user, school, keepLoggedIn, context });
 
   return signIn({ user, school, keepLoggedIn, context, previousRefreshToken });
+};
+
+/**
+ * GET /api/auth/me (AUTH-006). user = req.user from authenticate (roles as they are now), school =
+ * the portal's school (authenticate checked it is the account's). -> Me (README "Me"): never a
+ * password hash, token or the full mobile. An account deleted since authenticate -> 401.
+ */
+export const getMe = async ({ user, school }) => {
+  const account = await repository.findAccountById(user.id);
+  if (!account || account.schoolId !== school.id) throw new AppError('UNAUTHORIZED');
+  const permissions = await repository.findPermissionCodes(user.roles);
+  return buildMeOf({ ...account, roles: user.roles }, school, permissions);
 };

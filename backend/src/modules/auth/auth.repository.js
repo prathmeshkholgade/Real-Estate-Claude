@@ -1,4 +1,4 @@
-import { Op } from 'sequelize';
+import { Op, QueryTypes } from 'sequelize';
 import { models, sequelize } from '../../models/index.js';
 import { mapAuthDbError } from './auth.dbErrors.js';
 
@@ -183,10 +183,28 @@ export const updateLockState = (userId, decide) =>
 // endSessionId (review C4): the same account's older session of this browser (its refresh cookie
 // came with the sign-in): revoked by primary key with reason `logout` if still active. No `logout`
 // event: the person did not press Log out; the new `login_succeeded` records what happened.
+// onSessionCreated(signInSessionId): called right after the session insert (signs the access
+// token with its sid, signIn.service.js prepareSignIn); a throw rolls everything back.
 export const writeSignIn = async (
-  { user, schoolId, keepLoggedIn, expiresAt, ip, userAgent, refresh, endSessionId, now },
+  {
+    user,
+    schoolId,
+    keepLoggedIn,
+    expiresAt,
+    ip,
+    userAgent,
+    refresh,
+    endSessionId,
+    now,
+    onSessionCreated,
+  },
   { transaction },
 ) => {
+  // The access token is signed with the new session id (AUTH-006): without the callback the
+  // sign-in would answer without a token, so refuse before writing anything.
+  if (typeof onSessionCreated !== 'function') {
+    throw new TypeError('writeSignIn: onSessionCreated is required (it signs the access token)');
+  }
   // First statement: the exclusive lock on the users row (see LOCK ORDER above).
   await User.update({ lastLoginAt: now }, { where: { id: user.id }, transaction });
   if (endSessionId != null) {
@@ -209,6 +227,8 @@ export const writeSignIn = async (
     },
     { transaction },
   );
+  // The access token names this session (sid, AUTH-006): signed here, before the commit.
+  onSessionCreated(session.id);
   await RefreshToken.create(
     {
       signInSessionId: session.id,
@@ -227,3 +247,37 @@ export const writeSignIn = async (
 
 export const createSignIn = (record) =>
   mapped(() => sequelize.transaction((transaction) => writeSignIn(record, { transaction })));
+
+/**
+ * What authenticate checks on every request (AUTH-006): the sign-in session named by the access
+ * token's `sid`, its account's school and status, and the account's role codes as they are NOW.
+ * ONE statement, by primary key (sign_in_sessions.id -> users.id -> user_roles (user_id, role_id)
+ * -> roles.id), lock-free. -> { id, userId, expiresAt, revokedAt, schoolId, status, roles } | null
+ */
+export const findSessionForAccess = (sessionId) =>
+  mapped(async () => {
+    const rows = await sequelize.query(
+      `SELECT s.id, s.user_id AS userId, s.expires_at AS expiresAt, s.revoked_at AS revokedAt,
+              u.school_id AS schoolId, u.status, r.code AS roleCode
+       FROM sign_in_sessions s
+       JOIN users u ON u.id = s.user_id
+       LEFT JOIN user_roles ur ON ur.user_id = u.id
+       LEFT JOIN roles r ON r.id = ur.role_id
+       WHERE s.id = ?`,
+      { replacements: [sessionId], type: QueryTypes.SELECT },
+    );
+    if (!rows.length) return null;
+    const [first] = rows;
+    return {
+      id: Number(first.id),
+      userId: first.userId,
+      expiresAt: first.expiresAt,
+      revokedAt: first.revokedAt,
+      schoolId: first.schoolId,
+      status: first.status,
+      roles: rows
+        .map((row) => row.roleCode)
+        .filter(Boolean)
+        .sort(),
+    };
+  });

@@ -2,7 +2,7 @@
 
 Tests written for SETUP.md step 2b (foundation on `main`). No ticket: these prove the skeleton. Results are from 2026-11-30 on Windows 11, Node 24.16.0, MySQL 8.0.45.
 
-Totals: shared 17, backend 16, frontend 12 (Jest), e2e 3 (Playwright). `npm run check` and `npm run test:e2e` both passed.
+Totals: shared 17, backend 16, frontend 12 (Jest), e2e 3 (Playwright). Since AUTH-006 (2026-12-02) backend 12 and frontend 9 of them still run: SETUP-TC-015..018 and SETUP-TC-033..035 were replaced by auth tests (AUTH-TC-300..316). `npm run check` and `npm run test:e2e` both passed.
 
 | ID | Ticket | What is tested | Type | How it was tested (steps / input) | Expected result | Test file | Result (date) |
 | -- | ------ | -------------- | ---- | --------------------------------- | --------------- | --------- | ------------- |
@@ -20,16 +20,16 @@ Totals: shared 17, backend 16, frontend 12 (Jest), e2e 3 (Playwright). `npm run 
 | SETUP-TC-012 | setup | 422 shape with per-field shared messages | integration | `GET /api/__test/items?page=0&pageSize=101` | 422 `VALIDATION_ERROR`, `message: invalidInput`, `fields: { page: [page.min], pageSize: [pageSize.max] }` | same | pass (2026-11-30) |
 | SETUP-TC-013 | setup | Unknown body keys rejected | integration | `POST /api/__test/items` `{ page: 1, role: 'admin' }` | 422, `fields: { role: [unknownField] }` | same | pass (2026-11-30) |
 | SETUP-TC-014 | setup | Malformed JSON | integration | `POST` body `{"page":` | 422 `{ code: 'VALIDATION_ERROR', message: invalidJson }` | same | pass (2026-11-30) |
-| SETUP-TC-015 | setup | No token | integration | `GET /api/__test/admin` without `Authorization` | 401 `{ code: 'UNAUTHORIZED', message: unauthorized }` | same | pass (2026-11-30) |
-| SETUP-TC-016 | setup | Invalid token | integration | `Authorization: Bearer nope` | 401 | same | pass (2026-11-30) |
-| SETUP-TC-017 | setup | Wrong role | integration | token with roles `['buyer']` on `authorize('admin')` | 403 `{ code: 'FORBIDDEN', message: forbidden }` | same | pass (2026-11-30) |
-| SETUP-TC-018 | setup | Matching role | integration | token with roles `['admin']` | 200, `req.user` = `{ id: 7, roles: ['admin'] }` | same | pass (2026-11-30) |
+| SETUP-TC-015 | setup | No token | integration | `GET /api/__test/admin` without `Authorization` | 401 `{ code: 'UNAUTHORIZED', message: unauthorized }` | same | replaced (2026-12-02): `authenticate` now needs a sign-in session and a school portal; see auth AUTH-TC-300..311 (AUTH-006) |
+| SETUP-TC-016 | setup | Invalid token | integration | `Authorization: Bearer nope` | 401 | same | replaced (2026-12-02): `authenticate` now needs a sign-in session and a school portal; see auth AUTH-TC-300..311 (AUTH-006) |
+| SETUP-TC-017 | setup | Wrong role | integration | token with roles `['buyer']` on `authorize('admin')` | 403 `{ code: 'FORBIDDEN', message: forbidden }` | same | replaced (2026-12-02): `authenticate` now needs a sign-in session and a school portal; see auth AUTH-TC-300..311 (AUTH-006) |
+| SETUP-TC-018 | setup | Matching role | integration | token with roles `['admin']` | 200, `req.user` = `{ id: 7, roles: ['admin'] }` | same | replaced (2026-12-02): `authenticate` now needs a sign-in session and a school portal; see auth AUTH-TC-300..311 (AUTH-006) |
 | SETUP-TC-019 | setup | Unexpected error does not leak | integration | route throws `Error('secret internal detail')` | 500 `INTERNAL_ERROR` with `internalError` message; body has no "secret" | same | pass (2026-11-30) |
-| SETUP-TC-020 | setup | Access token round-trip | unit | sign `{ userId: 5, roles: ['admin'] }`, verify | `sub: '5'`, `roles: ['admin']` | `backend/src/utils/__tests__/jwt.test.js` | pass (2026-11-30) |
+| SETUP-TC-020 | setup | Access token round-trip | unit | sign `{ userId: 5, roles: ['admin'], sessionId: 1 }` (since AUTH-006 `sessionId` is required), verify | `sub: '5'`, `roles: ['admin']`, `sid: 1` | `backend/src/utils/__tests__/jwt.test.js` | pass (2026-11-30) |
 | SETUP-TC-021 | setup | Refresh token jti and expiry; not usable as access token | unit | sign refresh, verify, then verify as access | same jti, future `expiresAt`, access verify throws | same | pass (2026-11-30) |
 | SETUP-TC-022 | setup | `hashToken` | unit | hash `'abc'` twice | stable 64-char hex, not the input | same | pass (2026-11-30) |
 | SETUP-TC-023 | setup | Password hash | unit | hash, verify right and wrong password | hash has no plain text; true / false | same | pass (2026-11-30) |
-| SETUP-TC-024 | setup | Home route | unit | render routes at `/` | heading "Real Estate" | `frontend/src/pages/__tests__/pages.test.jsx` | pass (2026-11-30) |
+| SETUP-TC-024 | setup | Home route | unit | render routes at `/` (signed in since AUTH-006) | heading "Real Estate" | `frontend/src/pages/__tests__/pages.test.jsx` | pass (2026-11-30); changed (2026-12-02, AUTH-006): Home is protected, rendered signed in (AUTH-TC-320) |
 | SETUP-TC-025 | setup | NotFound route with shared message | unit | render `/no/such/page` | heading "Page not found" and `routeNotFound` text | same | pass (2026-11-30) |
 | SETUP-TC-026 | setup | NotFound links home | unit | click "Go to the home page" | Home heading | same | pass (2026-11-30) |
 | SETUP-TC-027 | setup | applyServerErrors puts the API field error on the right field | unit | submit a form; API error `fields: { pageSize: [pageSize.max] }` | message under Page size (linked by `aria-describedby`), Page has none, alert shows `invalidInput` | `frontend/src/lib/__tests__/applyServerErrors.test.jsx` | pass (2026-11-30) |
@@ -38,10 +38,10 @@ Totals: shared 17, backend 16, frontend 12 (Jest), e2e 3 (Playwright). `npm run 
 | SETUP-TC-030 | setup | Unknown error shape | unit | `{ status: 500 }` | returns `internalError` | same | pass (2026-11-30) |
 | SETUP-TC-031 | setup | Bearer header, one shared refresh for parallel 401s, retry | unit | stale token; two parallel queries get 401; MSW refresh returns `fresh` | both succeed, refresh called once, store has new token and user | `frontend/src/services/api/__tests__/baseApi.test.js` | pass (2026-11-30) |
 | SETUP-TC-032 | setup | Failed refresh logs out | unit | refresh returns 401 | query error 401; auth state cleared | same | pass (2026-11-30) |
-| SETUP-TC-033 | setup | ProtectedRoute without token | unit | open `/admin` with no token | redirected to `/login` | `frontend/src/components/routing/__tests__/ProtectedRoute.test.jsx` | pass (2026-11-30) |
-| SETUP-TC-034 | setup | ProtectedRoute wrong role | unit | token, roles `['buyer']` | redirected to `/` | same | pass (2026-11-30) |
-| SETUP-TC-035 | setup | ProtectedRoute matching role | unit | token, roles `['admin']` | page renders | same | pass (2026-11-30) |
-| SETUP-TC-036 | setup | App opens in the browser | e2e | Chromium, `/` on port 5174 | heading "Real Estate" visible | `e2e/tests/smoke/smoke.spec.js` | pass (2026-11-30) |
+| SETUP-TC-033 | setup | ProtectedRoute without token | unit | open `/admin` with no token | redirected to `/login` | `frontend/src/components/routing/__tests__/ProtectedRoute.test.jsx` | replaced (2026-12-02) → AUTH-TC-312..316 (AUTH-006: `ProtectedRoute` by role and permission) |
+| SETUP-TC-034 | setup | ProtectedRoute wrong role | unit | token, roles `['buyer']` | redirected to `/` | same | replaced (2026-12-02) → AUTH-TC-312..316 (AUTH-006: `ProtectedRoute` by role and permission) |
+| SETUP-TC-035 | setup | ProtectedRoute matching role | unit | token, roles `['admin']` | page renders | same | replaced (2026-12-02) → AUTH-TC-312..316 (AUTH-006: `ProtectedRoute` by role and permission) |
+| SETUP-TC-036 | setup | App opens in the browser | e2e | Chromium, `/` on port 5174 | heading "Real Estate" visible; since AUTH-006 (signed out): the Log in heading on /login | `e2e/tests/smoke/smoke.spec.js` | pass (2026-11-30); changed (2026-12-02, AUTH-006): signed out, `/` opens /login (AUTH-TC-321) |
 | SETUP-TC-037 | setup | NotFound page in the browser | e2e | `/no-such-page` | heading and `routeNotFound` visible | same | pass (2026-11-30) |
 | SETUP-TC-038 | setup | API health, direct and through the Vite proxy | e2e | `GET :5100/api/health` and `GET :5174/api/health` | both 200 with database `up` (server start also passed the MySQL 8.0.16+ check) | same | pass (2026-11-30) |
 | SETUP-TC-039 | setup | Migrations tooling | manual | `npm run db:create -w backend`, `npm run db:migrate -w backend`; a temporary `.cjs` migration listed by `db:migrate:status` (not run, then deleted) | dev DB created; "No migrations were executed"; `.cjs` file listed as `down` | n/a | pass (2026-11-30) |

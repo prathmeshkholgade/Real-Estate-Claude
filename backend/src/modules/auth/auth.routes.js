@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { loginSchema, twoStepResendSchema, twoStepVerifySchema } from '@real-estate/shared';
+import { authenticate } from '../../middlewares/authenticate.js';
 import { authLimiter } from '../../middlewares/rateLimiter.js';
 import { validate } from '../../middlewares/validate.js';
 import * as controller from './auth.controller.js';
@@ -13,6 +14,7 @@ import { requireSchoolPortal, resolvePortal } from './portal.middleware.js';
  * gets 404). The two-step routes (AUTH-004) take the challenge token from the body, never a school.
  * Refresh and logout (AUTH-005) take no body: only the `refresh_token` cookie (path /api/auth).
  * AUTH-009 replaces requireSchoolPortal on them with a check that also lets the platform portal in.
+ * GET /me (AUTH-006) is the one route here without the limiter: it needs a valid access token.
  */
 export const createAuthRouter = ({ limiter = authLimiter } = {}) => {
   const router = Router();
@@ -42,6 +44,9 @@ export const createAuthRouter = ({ limiter = authLimiter } = {}) => {
   );
   router.post('/refresh', limiter, resolvePortal, requireSchoolPortal, controller.refresh);
   router.post('/logout', limiter, resolvePortal, requireSchoolPortal, controller.logout);
+  // AUTH-006: no authLimiter (README Common rules). Like every auth route, a host that is not an
+  // active school is 404 SCHOOL_NOT_FOUND (no pointless refresh); authenticate then refuses with 401.
+  router.get('/me', resolvePortal, requireSchoolPortal, authenticate, controller.me);
   return router;
 };
 

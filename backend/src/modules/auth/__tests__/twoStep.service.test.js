@@ -56,6 +56,7 @@ let roles; // the account's role codes, read under the lock
 const events = [];
 const signIns = []; // sign-in records written in the attempt's transaction
 let failSignInWrite;
+let skipSessionCallback;
 const sms = { send: jest.fn() };
 let nextCode;
 const codes = () => nextCode;
@@ -71,6 +72,7 @@ beforeEach(() => {
   events.length = 0;
   signIns.length = 0;
   failSignInWrite = false;
+  skipSessionCallback = false;
   attempt = null;
   userRow = { id: 41, schoolId: 7, status: 'active', lockedUntil: null };
   roles = ['principal'];
@@ -108,7 +110,10 @@ beforeEach(() => {
     // Commit: everything at once.
     if (current && changes) Object.assign(attempt, changes);
     events.push(...ev);
-    if (signIn) signIns.push(signIn);
+    if (signIn) {
+      if (!skipSessionCallback) signIn.onSessionCreated?.(77); // like writeSignIn: signs the access token (AUTH-006)
+      signIns.push(signIn);
+    }
     return outcome;
   });
 });
@@ -257,6 +262,12 @@ describe('verifyTwoStep with a controlled clock (AUTH-TC-201)', () => {
     await expect(verifyAt(3, body.challengeToken, '123456')).resolves.toMatchObject({
       body: { status: 'signed_in' },
     });
+  });
+
+  test('a sign-in written without its access token is never answered (AUTH-TC-325)', async () => {
+    const { body } = await start();
+    skipSessionCallback = true;
+    await expect(verifyAt(1, body.challengeToken, '123456')).rejects.toThrow(/access token/);
   });
 
   test('single use: the attempt is passed in the same commit as the sign-in', async () => {

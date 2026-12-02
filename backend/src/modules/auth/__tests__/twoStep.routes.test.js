@@ -260,7 +260,11 @@ describe('POST /two-step/verify: the right code signs in (AUTH-TC-191, AUTH-BR-1
       sub: String(user.id),
       schoolId: schoolA.id,
       roles: ['principal', 'teacher'],
+      sid: expect.any(Number),
     });
+    // sid names the new sign-in session of this account (AUTH-006, AUTH-TC-305).
+    const sid = verifyAccessToken(data.accessToken).sid;
+    expect(await SignInSession.findByPk(sid, { raw: true })).toMatchObject({ userId: user.id });
     expect(data.user).toMatchObject({
       id: user.id,
       fullName: user.fullName,

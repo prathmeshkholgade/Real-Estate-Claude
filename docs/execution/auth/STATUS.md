@@ -1,6 +1,6 @@
 # auth: status
 
-Last updated: 2026-12-02 (AUTH-005 done)
+Last updated: 2026-12-02 (AUTH-006 done)
 
 ## Now
 
@@ -25,7 +25,8 @@ Last updated: 2026-12-02 (AUTH-005 done)
 - AUTH-004 done 2026-12-02: two-step SMS for principal and school_admin (challenge token hashed, code HMAC, 5-minute code, 15-minute attempt, 3 wrong codes, resend after 30 s up to 5, a 6th resend ends the attempt), verify signs in in one transaction with the attempt, SMS sent inside the transaction, roles read under the lock, deadlock-free supersede; test hook behind `ENABLE_TEST_HOOKS` + loopback; AD-LOG-02 in all six states. Developer decisions: no per-account code-guessing limit for now (accepted risk), a lock after the password step does not stop the right code, "1 minutes" title left. Tests AUTH-TC-189..240.
 - AUTH-005 done 2026-12-02: refresh rotation (one-time use; reuse revokes the session; a replaced token always records `refresh_token_reused`), logout (204, idempotent), a login with an older cookie of the same account revokes that session; frontend: cross-tab Web Lock around refresh/logout (10 s bounds), startup restore, sign-out only on 401 `SESSION_EXPIRED`, pending-logout retry for shared computers, "Log out" on Home + logged-out notice on /login (developer). Developer decisions: shared per-IP limiter kept (accepted risk), no grace window after a lost reply (accepted risk). Tests AUTH-TC-241..299.
 - Follow-up (final review): the first logins right after the API starts took 5–15 s in an isolated e2e run (warm server fast); check cold-start latency (DB pool, localhost resolution) during `/security-review`.
-- Next ticket: AUTH-006 (roles, permissions, /me).
+- AUTH-006 done 2026-12-02: access token carries `sid`; `authenticate` reads session + account + roles in one PK statement and refuses revoked/ended sessions, other-school tokens, disabled and non-staff accounts (401); roles fresh from the DB; `authorize` / `requirePermission` (every listed, codes validated at build); `GET /api/auth/me` (404 on non-school hosts); JWT HS256 + required `exp`. Frontend `ProtectedRoute` (signed out → /login, no access → Home), startup restore retried on non-401 failures, return to the requested page (safe paths only). Developer decisions: session check on every request; no-access → Home. Tests AUTH-TC-300..335.
+- Next ticket: AUTH-007 (forgot/reset password, backend only).
 - Open design questions in figma.md (school colour theming, eye-off icon, branding failed state, description missing) and AUTH-Q-002, AUTH-Q-004.
 - Services must follow "Rules for services" in db.md (the school comes from the host; token lookups check the school; the inviter may create accounts), with tests. Map the trigger errors (`trg_*`) like the constraint names. Also apply "Notes for stage 4" in db.md (SMS stub outside production, email rule order).
 

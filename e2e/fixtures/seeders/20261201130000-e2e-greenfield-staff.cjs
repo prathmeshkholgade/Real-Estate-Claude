@@ -20,6 +20,10 @@
 //   E2E_STAFF_TWO_TABS   two tabs reloaded at the same time both stay signed in
 //   E2E_STAFF_LOGOUT     Log out on Home, then refresh and reload no longer sign in
 //   E2E_STAFF_LOGOUT_RETRY  a logout that fails on the network is retried on the next start
+// AUTH-006 route protection (teacher, "Keep me logged in"):
+//   E2E_STAFF_PROTECTED  a kept session reloaded on the protected Home never passes /login
+//   E2E_STAFF_RESTORE_RETRY    a failed startup refresh (503) is retried; Home, never /login
+//   E2E_STAFF_RESTORE_GIVE_UP  every startup refresh fails: /login, then a reload recovers
 // The e2e tests read the codes through the test-only hook GET /api/test/two-step/latest-code/:mobile
 // (NODE_ENV=test only). A new login supersedes an older attempt, so a CI retry starts clean.
 // Every run of e2e/global-setup.js deletes and re-inserts these rows, so each run starts with no
@@ -126,6 +130,27 @@ const E2E_STAFF_LOGOUT_RETRY = Object.freeze({
   staffId: 'GIS-E2E-0008',
   password: 'E2eLogoutRetry2026',
 });
+const E2E_STAFF_PROTECTED = Object.freeze({
+  roleCode: 'teacher',
+  fullName: 'E2E Protected Teacher',
+  email: 'e2e.protected@greenfield.example',
+  staffId: 'GIS-E2E-0009',
+  password: 'E2eProtected2026',
+});
+const E2E_STAFF_RESTORE_RETRY = Object.freeze({
+  roleCode: 'teacher',
+  fullName: 'E2E Restore Retry Teacher',
+  email: 'e2e.restore.retry@greenfield.example',
+  staffId: 'GIS-E2E-0010',
+  password: 'E2eRestoreRetry2026',
+});
+const E2E_STAFF_RESTORE_GIVE_UP = Object.freeze({
+  roleCode: 'teacher',
+  fullName: 'E2E Restore Give Up Teacher',
+  email: 'e2e.restore.giveup@greenfield.example',
+  staffId: 'GIS-E2E-0011',
+  password: 'E2eRestoreGiveUp2026',
+});
 const ACCOUNTS = [
   E2E_STAFF,
   E2E_STAFF_BY_ID,
@@ -139,6 +164,9 @@ const ACCOUNTS = [
   E2E_STAFF_TWO_TABS,
   E2E_STAFF_LOGOUT,
   E2E_STAFF_LOGOUT_RETRY,
+  E2E_STAFF_PROTECTED,
+  E2E_STAFF_RESTORE_RETRY,
+  E2E_STAFF_RESTORE_GIVE_UP,
 ];
 
 const assertTestDb = (queryInterface) =>
@@ -160,6 +188,9 @@ module.exports = {
   E2E_STAFF_TWO_TABS,
   E2E_STAFF_LOGOUT,
   E2E_STAFF_LOGOUT_RETRY,
+  E2E_STAFF_PROTECTED,
+  E2E_STAFF_RESTORE_RETRY,
+  E2E_STAFF_RESTORE_GIVE_UP,
 
   async up(queryInterface) {
     assertTestDb(queryInterface);
