@@ -87,6 +87,13 @@ export const authMessages = {
     verifiedText: 'Opening your dashboard…',
   },
 
+  // Texts sent to a person outside the app (AUTH-BR-18). Written to the server log by the log-only
+  // SMS sender until a real provider exists.
+  sms: {
+    twoStepCode:
+      '{code} is your {schoolShortName} verification code. It works for {minutes} minutes. Never share it.', // AUTH-BR-14/18 (assumed wording)
+  },
+
   // Success answers
   success: {
     forgotPassword: "If an account exists, we've sent a reset link to its email address", // AUTH-BR-24

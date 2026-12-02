@@ -154,3 +154,42 @@ describe('env schema: TRUST_PROXY (AUTH-TC-075)', () => {
     }
   });
 });
+
+describe('env schema: test hooks and the test domain (AUTH-TC-235, AUTH-004 review fix 7)', () => {
+  const testBase = { ...base, NODE_ENV: 'test' };
+
+  test('ENABLE_TEST_HOOKS: off by default, "true" accepted only with NODE_ENV=test', () => {
+    expect(validateEnv(testBase).value.ENABLE_TEST_HOOKS).toBe(false);
+    expect(validateEnv({ ...testBase, ENABLE_TEST_HOOKS: '' }).value.ENABLE_TEST_HOOKS).toBe(false);
+    expect(validateEnv({ ...testBase, ENABLE_TEST_HOOKS: 'true' }).value.ENABLE_TEST_HOOKS).toBe(
+      true,
+    );
+    expect(problems({ ...base, ENABLE_TEST_HOOKS: 'true' })).toEqual(['ENABLE_TEST_HOOKS']);
+    expect(problems({ ...prodBase, ENABLE_TEST_HOOKS: 'true' })).toEqual(['ENABLE_TEST_HOOKS']);
+    expect(problems({ ...base, ENABLE_TEST_HOOKS: 'false' })).toEqual([]);
+  });
+
+  test('the running Jest env has the hooks on (src/test/testEnv.js)', () => {
+    expect(env.testHooksEnabled).toBe(true);
+  });
+
+  test.each([
+    'localhost',
+    'school.localhost',
+    'schools.test',
+    'schools.example',
+    'x.invalid',
+    'example.com',
+    '127.0.0.1',
+  ])('NODE_ENV=test accepts the local or reserved domain %s', (domain) => {
+    expect(problems({ ...testBase, APP_BASE_DOMAIN: domain })).toEqual([]);
+  });
+
+  test.each(['greenfield-school.in', 'schools.example.org.in', 'localhost.com', 'mytest.com'])(
+    'NODE_ENV=test refuses the real-looking domain %s (the same domains are fine in development)',
+    (domain) => {
+      expect(problems({ ...testBase, APP_BASE_DOMAIN: domain })).toEqual(['APP_BASE_DOMAIN']);
+      expect(problems({ ...base, APP_BASE_DOMAIN: domain })).toEqual([]);
+    },
+  );
+});

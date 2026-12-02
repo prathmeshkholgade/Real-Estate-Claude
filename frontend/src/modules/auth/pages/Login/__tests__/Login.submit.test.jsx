@@ -425,7 +425,7 @@ describe('Login answers', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Real Estate' }),
     ).toBeInTheDocument();
-    expect(store.getState().auth).toEqual({ accessToken: 'access-token-1', user: me });
+    expect(store.getState().auth).toMatchObject({ accessToken: 'access-token-1', user: me });
     expect(window.localStorage).toHaveLength(0);
     expect(window.sessionStorage).toHaveLength(0);
     // The body is the shared schema's normalized values (trimmed, lower-cased email).
@@ -453,28 +453,34 @@ describe('Login answers', () => {
     ]);
   });
 
-  test('two_step_required (temporary until AUTH-004): not signed in, stays on /login', async () => {
+  test('two_step_required (AUTH-004): the challenge is kept in memory and /login/verify opens', async () => {
     const calls = track();
-    useLogin(calls, () =>
-      HttpResponse.json({
-        success: true,
-        data: {
-          status: 'two_step_required',
-          fullName: 'Sample Principal',
-          mobileMasked: '+91 90000 ••••1',
-        },
-      }),
-    );
+    const challenge = {
+      status: 'two_step_required',
+      challengeToken: 'a'.repeat(64),
+      fullName: 'Sample Principal',
+      mobileMasked: '+91 90000 ••••1',
+      codeExpiresAt: '2026-12-02T05:15:00.000Z',
+      resendAvailableAt: '2026-12-02T05:10:30.000Z',
+      triesLeft: 3,
+    };
+    useLogin(calls, () => HttpResponse.json({ success: true, data: challenge }));
     const { fill, submit, store, router } = await setup();
 
     await fill({ identifier: 'principal@greenfield.example', password: 'Secret123' });
     await submit();
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Log in' })).toBeEnabled());
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login/verify'));
     expect(calls.login).toHaveLength(1);
-    expect(router.state.location.pathname).toBe('/login');
-    expect(store.getState().auth).toEqual({ accessToken: null, user: null });
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const { status: _status, ...fields } = challenge;
+    expect(store.getState().auth).toMatchObject({
+      accessToken: null,
+      user: null,
+      twoStep: fields,
+    });
+    expect(Number.isFinite(store.getState().auth.twoStep.resendReadyAt)).toBe(true);
+    expect(calls.refresh).toBe(0);
     expect(window.localStorage).toHaveLength(0);
+    expect(window.sessionStorage).toHaveLength(0);
   });
 });

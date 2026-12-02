@@ -105,6 +105,16 @@ export const LOGIN_CHALLENGE_STATUSES = list(
   'superseded',
 );
 
+// auth_events.reason of two_step_attempt_ended (db.md auth_events.reason): why the attempt ended.
+// The 3rd wrong code, the 15-minute attempt found expired on use, a newer password login, a resend
+// asked for after the last allowed one.
+export const TWO_STEP_END_REASONS = Object.freeze({
+  TOO_MANY_WRONG_CODES: 'too_many_wrong_codes',
+  EXPIRED: 'expired',
+  SUPERSEDED: 'superseded',
+  RESEND_LIMIT: 'resend_limit',
+});
+
 // password_reset_tokens.purpose and .status (AUTH-BR-25, AUTH-BR-38)
 export const PASSWORD_TOKEN_PURPOSES = list('reset', 'invitation');
 export const PASSWORD_TOKEN_STATUSES = list('pending', 'used', 'superseded');

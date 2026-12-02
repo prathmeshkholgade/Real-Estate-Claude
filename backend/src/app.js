@@ -14,8 +14,13 @@ import apiRoutes from './routes/index.js';
  * Builds the Express app without listening (server.js listens; tests use supertest).
  * options.extraRoutes: a router mounted under /api before the 404 handler (tests only).
  * options.trustProxy: overrides TRUST_PROXY (tests only).
+ * options.apiRouter: replaces the /api router (tests only, for example createApiRouter({ testHooks: false })).
  */
-export const createApp = ({ extraRoutes, trustProxy = env.TRUST_PROXY } = {}) => {
+export const createApp = ({
+  extraRoutes,
+  trustProxy = env.TRUST_PROXY,
+  apiRouter = apiRoutes,
+} = {}) => {
   const app = express();
 
   app.disable('x-powered-by');
@@ -36,7 +41,7 @@ export const createApp = ({ extraRoutes, trustProxy = env.TRUST_PROXY } = {}) =>
   app.use(express.urlencoded({ extended: false, limit: env.BODY_LIMIT }));
   app.use(cookieParser());
 
-  app.use('/api', apiLimiter, apiRoutes);
+  app.use('/api', apiLimiter, apiRouter);
   if (extraRoutes) app.use('/api', extraRoutes);
 
   app.use(notFound);

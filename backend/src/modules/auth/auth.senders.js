@@ -1,5 +1,6 @@
 import { env } from '../../config/env.js';
 import { logger as appLogger } from '../../utils/logger.js';
+import { getTestOutbox } from './auth.testOutbox.js';
 
 // SMS and email senders behind small interfaces (AUTH-BR-18, AUTH-BR-28):
 //   sms.send({ to, message })        to: E.164 mobile (+91...)
@@ -20,10 +21,12 @@ const maskEmail = (email) => {
   return domain ? `${local.slice(0, 1)}***@${domain}` : '***';
 };
 
-export const createLogSmsSender = ({ logger = appLogger } = {}) => ({
+// outbox: only in NODE_ENV=test (auth.testOutbox.js), so e2e tests can read the latest code.
+export const createLogSmsSender = ({ logger = appLogger, outbox = null } = {}) => ({
   kind: 'log',
   async send({ to, message }) {
     logger.info({ channel: 'sms', to: maskMobile(to), message }, 'SMS not sent (log-only sender)');
+    outbox?.record({ channel: 'sms', to, message });
   },
 });
 
@@ -42,13 +45,17 @@ export const createLogEmailSender = ({ logger = appLogger } = {}) => ({
  * because no real provider exists yet and codes or links must never go only to a log there
  * (fail fast at startup; server.js calls getSenders() before listening).
  */
-export const createSenders = ({ isProduction = env.isProduction, logger = appLogger } = {}) => {
+export const createSenders = ({
+  isProduction = env.isProduction,
+  logger = appLogger,
+  outbox = getTestOutbox(),
+} = {}) => {
   if (isProduction) {
     throw new Error(
       'Refusing to start in production with the log-only SMS and email senders: configure a real provider first.',
     );
   }
-  return { sms: createLogSmsSender({ logger }), email: createLogEmailSender({ logger }) };
+  return { sms: createLogSmsSender({ logger, outbox }), email: createLogEmailSender({ logger }) };
 };
 
 let senders;

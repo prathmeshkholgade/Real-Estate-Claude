@@ -15,12 +15,15 @@ const password = { hashPassword: jest.fn(), verifyPassword: jest.fn() };
 
 jest.unstable_mockModule('../auth.repository.js', () => repository);
 jest.unstable_mockModule('../../../utils/password.js', () => password);
+// The two-step attempt itself is tested in twoStep.service.test.js (AUTH-004).
+const twoStep = { startTwoStep: jest.fn() };
+jest.unstable_mockModule('../twoStep.service.js', () => twoStep);
 
 const DUMMY_HASH = '$2b$12$dummy.hash.for.unknown.accounts.only.................';
 password.hashPassword.mockResolvedValue(DUMMY_HASH);
 
 const { verifyCredentials } = await import('../credentials.service.js');
-const { login, maskMobile, startTwoStep } = await import('../auth.service.js');
+const { login, maskMobile } = await import('../auth.service.js');
 const { env } = await import('../../../config/env.js');
 const { verifyAccessToken } = await import('../../../utils/jwt.js');
 
@@ -58,7 +61,8 @@ const found = (acc) => {
 };
 
 beforeEach(() => {
-  for (const fn of [...Object.values(repository), password.verifyPassword]) fn.mockReset();
+  for (const fn of [...Object.values(repository), password.verifyPassword, twoStep.startTwoStep])
+    fn.mockReset();
   repository.findPermissionCodes.mockResolvedValue(['students.view']);
   repository.createSignIn.mockResolvedValue({ signInSessionId: 1 });
   // The lockout transaction (AUTH-003) on an unlocked account with no wrong passwords (null: an
@@ -256,13 +260,15 @@ describe('login: decisions after the right password (AUTH-TC-123)', () => {
 
   test('an admin role with a mobile goes to the two-step branch: no session, no token', async () => {
     withAccount({ roles: ['principal', 'teacher'] });
+    const twoStepResult = { body: { status: 'two_step_required' } };
+    twoStep.startTwoStep.mockResolvedValueOnce(twoStepResult);
     const result = await login({ portal, body: { ...body, keepLoggedIn: true }, context });
-    expect(result).toEqual({
-      body: {
-        status: 'two_step_required',
-        fullName: 'Meera Nair',
-        mobileMasked: '+91 98450 ••••5',
-      },
+    expect(result).toBe(twoStepResult);
+    expect(twoStep.startTwoStep).toHaveBeenCalledWith({
+      user: expect.objectContaining({ id: 41, roles: ['principal', 'teacher'] }),
+      school,
+      keepLoggedIn: true,
+      context,
     });
     expect(repository.createSignIn).not.toHaveBeenCalled();
     expect(repository.recordAuthEvent).not.toHaveBeenCalled();
@@ -335,23 +341,10 @@ describe('login: decisions after the right password (AUTH-TC-123)', () => {
   });
 });
 
-describe('maskMobile and startTwoStep (AUTH-TC-124)', () => {
+describe('maskMobile (AUTH-TC-124)', () => {
   test.each([
     ['+919845012345', '+91 98450 ••••5'],
     ['+916000000001', '+91 60000 ••••1'],
     [null, null],
   ])('%s -> %s', (mobile, masked) => expect(maskMobile(mobile)).toBe(masked));
-
-  test('startTwoStep creates nothing and returns only the temporary two_step_required body', async () => {
-    const result = await startTwoStep({ user: account({ roles: ['principal'] }) });
-    expect(result).toEqual({
-      body: {
-        status: 'two_step_required',
-        fullName: 'Meera Nair',
-        mobileMasked: '+91 98450 ••••5',
-      },
-    });
-    expect(result).not.toHaveProperty('refreshCookie');
-    expect(repository.createSignIn).not.toHaveBeenCalled();
-  });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router';
 import { joiResolver } from '@hookform/resolvers/joi';
 import { loginSchema, VALIDATION_OPTIONS } from '@real-estate/shared';
@@ -24,6 +25,7 @@ import {
   useLoginMutation,
 } from '../../api/authApi.js';
 import { SchoolAccessNote, SchoolBrandMessage } from '../../components/SchoolBrand/SchoolBrand.jsx';
+import { loginNoticeCleared, selectLoginNotice } from '../../store/authSlice.js';
 import styles from './Login.module.css';
 
 // The form's fields in screen order: a server error is shown under one of these, and the focus
@@ -74,8 +76,11 @@ const normalizedIdentifier = (raw) => {
  *   (Both assumed, Figma has no rule for it.) Without a wait (no unlockAt, Date or lockMinutes)
  *   only the identifier ends it.
  * - signed_in: the token and user are in the auth slice (authApi); Home opens (AUTH-Q-003).
- * - two_step_required (admin roles): nothing is stored and the page stays on /login. TEMPORARY:
- *   AUTH-004 adds the challenge and the /login/verify screen.
+ * - two_step_required (admin roles, AUTH-004): authApi keeps the challenge in the auth slice
+ *   (memory only) and /login/verify opens (AD-LOG-02).
+ * - Back from /login/verify after the attempt ended (3 wrong codes, attempt over, resend limit):
+ *   the API's error.message (auth slice loginNotice) shows once in the Error alert (no design,
+ *   assumed in figma.md).
  */
 export default function Login() {
   const { data: branding, error } = useGetBrandingQuery(undefined, {
@@ -83,7 +88,11 @@ export default function Login() {
   });
   const [login] = useLoginMutation();
   const navigate = useNavigate();
-  const [alert, setAlert] = useState(null);
+  const dispatch = useDispatch();
+  const loginNotice = useSelector(selectLoginNotice);
+  const [alert, setAlert] = useState(() =>
+    loginNotice ? { title: loginNotice, text: null, locked: null } : null,
+  );
   const [schoolMissing, setSchoolMissing] = useState(false);
   const locked = Boolean(alert?.locked);
   const lockUntil = alert?.locked?.until ?? null;
@@ -99,6 +108,11 @@ export default function Login() {
     resolver: joiResolver(loginSchema, VALIDATION_OPTIONS),
     defaultValues: { identifier: '', password: '', keepLoggedIn: false },
   });
+
+  // The notice of an ended two-step attempt is shown once (taken into the alert above).
+  useEffect(() => {
+    if (loginNotice) dispatch(loginNoticeCleared());
+  }, [loginNotice, dispatch]);
 
   // After a server 422 the focus moves to the first errored field, but only once the submit has
   // settled: while it runs the inputs are disabled and cannot take the focus.
@@ -126,7 +140,7 @@ export default function Login() {
     try {
       const result = await login(values).unwrap();
       if (result?.status === LOGIN_STATUS.SIGNED_IN) navigate('/', { replace: true });
-      // two_step_required: stay on /login without tokens until AUTH-004 (see above).
+      else if (result?.status === LOGIN_STATUS.TWO_STEP_REQUIRED) navigate('/login/verify');
     } catch (loginError) {
       if (isSchoolNotFound(loginError)) {
         setSchoolMissing(true);

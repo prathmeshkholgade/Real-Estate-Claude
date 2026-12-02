@@ -1,7 +1,13 @@
 import { retry } from '@reduxjs/toolkit/query/react';
-import { authMessages, commonMessages, ERROR_CODES, formatMessage } from '@real-estate/shared';
+import {
+  AUTH_RULES,
+  authMessages,
+  commonMessages,
+  ERROR_CODES,
+  formatMessage,
+} from '@real-estate/shared';
 import { baseApi } from '../../../services/api/baseApi.js';
-import { credentialsSet } from '../store/authSlice.js';
+import { credentialsSet, twoStepStarted } from '../store/authSlice.js';
 
 // POST /api/auth/login answers (data.status).
 export const LOGIN_STATUS = Object.freeze({
@@ -46,14 +52,16 @@ export const authApi = baseApi.injectEndpoints({
     // credentials: 'include' from baseApi). Body { identifier, password, keepLoggedIn }.
     // 200 -> { status: 'signed_in', accessToken, user: Me }: the token and user go to the auth
     //        slice (memory only).
-    // 200 -> { status: 'two_step_required', ... } (admin roles): nothing is stored; AUTH-004 adds
-    //        the challenge and the /login/verify screen.
+    // 200 -> { status: 'two_step_required', challengeToken, fullName, mobileMasked, codeExpiresAt,
+    //          resendAvailableAt, triesLeft } (admin roles, AUTH-004): no token, no cookie; the
+    //        challenge goes to the auth slice (memory only, twoStepStarted) with resendReadyAt
+    //        measured in server time (resendReadyAtOf); the page opens /login/verify.
     // Errors: 422 (error.fields), 401 INVALID_CREDENTIALS, 423 ACCOUNT_LOCKED, 403,
     //         404 SCHOOL_NOT_FOUND, 429, 500.
     // A 401 here is never followed by a refresh (NO_REFRESH_PATHS in baseApi).
     login: build.mutation({
       query: (body) => ({ url: '/auth/login', method: 'POST', body }),
-      transformResponse: (response) => response.data,
+      transformResponse: (response, meta) => withServerClock(response.data, meta),
       // A failed login keeps the server's clock (the response's Date header) and the moment the
       // answer arrived (browser clock), so a lock's wait is measured in server time
       // (lockWaitMsOf), whatever the browser clock says.
@@ -67,16 +75,99 @@ export const authApi = baseApi.injectEndpoints({
           const { data } = await queryFulfilled;
           if (data?.status === LOGIN_STATUS.SIGNED_IN && data.accessToken) {
             dispatch(credentialsSet({ accessToken: data.accessToken, user: data.user }));
+          } else if (data?.status === LOGIN_STATUS.TWO_STEP_REQUIRED && data.challengeToken) {
+            dispatch(twoStepStarted(twoStepChallengeOf(data)));
           }
         } catch {
           // The caller handles the error (form fields or the alert).
         }
       },
     }),
+    // POST /api/auth/two-step/verify (public; AUTH-004). Body { challengeToken, code }.
+    // 200 -> { status: 'signed_in', accessToken, user: Me } + refresh cookie: the token and user go
+    //        to the auth slice (memory only), exactly like a staff login.
+    // Errors: 401 TWO_STEP_CODE_WRONG (details.triesLeft), TWO_STEP_CODE_EXPIRED,
+    //         TWO_STEP_ATTEMPTS_EXHAUSTED, TWO_STEP_CHALLENGE_ENDED; 422 (error.fields); 404; 429.
+    // A 401 here is an answer, never followed by a refresh (NO_REFRESH_PATHS in baseApi).
+    verifyTwoStep: build.mutation({
+      query: (body) => ({ url: '/auth/two-step/verify', method: 'POST', body }),
+      transformResponse: (response) => response.data,
+      async onQueryStarted(_body, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          if (data?.status === LOGIN_STATUS.SIGNED_IN && data.accessToken) {
+            dispatch(credentialsSet({ accessToken: data.accessToken, user: data.user }));
+          }
+        } catch {
+          // The page handles the error.
+        }
+      },
+    }),
+    // POST /api/auth/two-step/resend (public; AUTH-004). Body { challengeToken }.
+    // 200 -> { codeSentAt, codeExpiresAt, resendAvailableAt, resendsLeft, mobileMasked }, plus
+    //        resendReadyAt (this browser's clock, resendReadyAtOf).
+    // Errors: 429 TWO_STEP_RESEND_TOO_EARLY (details.retryAfterSeconds), 429 TWO_STEP_RESEND_LIMIT,
+    //         401 TWO_STEP_CHALLENGE_ENDED, 422, 404, 429 TOO_MANY_REQUESTS.
+    resendTwoStep: build.mutation({
+      query: (body) => ({ url: '/auth/two-step/resend', method: 'POST', body }),
+      transformResponse: (response, meta) => {
+        const data = withServerClock(response.data, meta);
+        return { ...stripClock(data), resendReadyAt: resendReadyAtOf(data) };
+      },
+      transformErrorResponse: (response) => ({ ...response, receivedAt: Date.now() }),
+    }),
   }),
 });
 
-export const { useGetBrandingQuery, useLoginMutation } = authApi;
+export const {
+  useGetBrandingQuery,
+  useLoginMutation,
+  useVerifyTwoStepMutation,
+  useResendTwoStepMutation,
+} = authApi;
+
+/** Adds the server's clock (the response's Date header) and when the answer arrived (browser). */
+const withServerClock = (data, meta) =>
+  data && typeof data === 'object'
+    ? {
+        ...data,
+        serverDate: meta?.response?.headers?.get('date') ?? null,
+        receivedAt: Date.now(),
+      }
+    : data;
+
+const stripClock = ({ serverDate: _serverDate, receivedAt: _receivedAt, ...data }) => data;
+
+/**
+ * When Resend code may be pressed, on THIS browser's clock: the moment the answer arrived plus
+ * resendAvailableAt minus the response's Date header (both server time, so a wrong browser clock
+ * does not matter). Without a usable Date header or resendAvailableAt: the rule's wait
+ * (AUTH_RULES.twoStepResendWaitSeconds) from the moment the answer arrived.
+ */
+export const resendReadyAtOf = ({ resendAvailableAt, serverDate, receivedAt } = {}) => {
+  const arrived = Number.isFinite(receivedAt) ? receivedAt : Date.now();
+  const target = Date.parse(resendAvailableAt);
+  const serverNow = Date.parse(serverDate);
+  const waitMs =
+    !Number.isNaN(target) && !Number.isNaN(serverNow)
+      ? target - serverNow
+      : AUTH_RULES.twoStepResendWaitSeconds * 1000;
+  return arrived + Math.max(0, waitMs);
+};
+
+/** The challenge kept in the auth slice: the API fields unchanged, plus resendReadyAt. */
+export const twoStepChallengeOf = (data) => ({
+  challengeToken: data.challengeToken,
+  fullName: data.fullName,
+  mobileMasked: data.mobileMasked,
+  codeExpiresAt: data.codeExpiresAt,
+  resendAvailableAt: data.resendAvailableAt,
+  triesLeft: data.triesLeft,
+  resendReadyAt: resendReadyAtOf(data),
+});
+
+/** The API error code of a failed request, or null. */
+export const apiErrorCodeOf = (error) => error?.data?.error?.code ?? null;
 
 /** True when the branding request failed because the portal's school does not exist or is inactive. */
 export const isSchoolNotFound = (error) =>

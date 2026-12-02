@@ -4,6 +4,13 @@ import { Joi } from '@real-estate/shared';
 import loadEnv from './loadEnv.cjs';
 import { RESERVED_SLUGS, SLUG_PATTERN } from '../modules/auth/portal.constants.js';
 
+// Base domains that can only be a developer's machine or a reserved test name (RFC 2606/6761):
+// localhost and *.localhost, *.test, *.example, *.invalid, example.com/.net/.org, 127.0.0.1. With
+// NODE_ENV=test the API must use one of them (review C6): a test process creates and deletes data
+// and may expose test hooks, so it must never answer on a real school domain.
+const LOCAL_DOMAIN_PATTERN =
+  /^(localhost|127\.0\.0\.1|example\.(com|net|org)|([a-z0-9-]+\.)*(localhost|test|example|invalid))$/i;
+
 const positiveInt = (fallback) => Joi.number().integer().positive().default(fallback);
 
 // TRUST_PROXY -> Express "trust proxy": false (default), a hop count, or trusted proxy addresses.
@@ -80,7 +87,19 @@ export const envSchema = Joi.object({
       then: Joi.required(),
       otherwise: Joi.optional().default('localhost'),
     })
-    .messages({ 'any.required': 'APP_BASE_DOMAIN is required in production' }),
+    .when('NODE_ENV', { is: 'test', then: Joi.string().pattern(LOCAL_DOMAIN_PATTERN) })
+    .messages({
+      'any.required': 'APP_BASE_DOMAIN is required in production',
+      'string.pattern.base':
+        'APP_BASE_DOMAIN must be localhost or a reserved test domain (.localhost, .test, .example, .invalid) when NODE_ENV=test',
+    }),
+  // Test-only HTTP hooks for the e2e journeys (modules/auth/testHooks.routes.js): a second, explicit
+  // opt-in on top of NODE_ENV=test, refused with any other NODE_ENV.
+  ENABLE_TEST_HOOKS: Joi.boolean()
+    .empty('')
+    .default(false)
+    .when('NODE_ENV', { not: 'test', then: Joi.valid(false) })
+    .messages({ 'any.only': 'ENABLE_TEST_HOOKS is allowed only with NODE_ENV=test' }),
   DEFAULT_SCHOOL_SLUG: Joi.string()
     .pattern(SLUG_PATTERN)
     .invalid(...RESERVED_SLUGS)
@@ -142,6 +161,7 @@ export const env = Object.freeze({
   ...e,
   isTest,
   isProduction: e.NODE_ENV === 'production',
+  testHooksEnabled: isTest && e.ENABLE_TEST_HOOKS === true,
   DB_DATABASE: isTest ? e.DB_NAME_TEST : e.DB_NAME,
   UPLOAD_PATH: path.resolve(loadEnv.backendRoot, e.UPLOAD_DIR),
   LOG_LEVEL: isTest ? 'silent' : e.LOG_LEVEL,

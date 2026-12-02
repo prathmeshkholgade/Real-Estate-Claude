@@ -9,6 +9,14 @@
 //                       failed attempts it collects never touch the accounts the success journeys
 //                       sign in with (it stays below the lock threshold in a run).
 //   E2E_STAFF_LOCKOUT   AUTH-003's lockout journey only: locked by wrong passwords in every run.
+// AUTH-004 admin accounts (principal / school admin, so the password step answers
+// two_step_required), each with its own made-up mobile for the SMS code, one per journey:
+//   E2E_ADMIN_SIGN_IN    password, then the right code, then Home
+//   E2E_ADMIN_WRONG_CODE a wrong code (tries left on screen), then the right code
+//   E2E_ADMIN_RESEND     Resend code; the older code is refused, the new one works
+//   E2E_ADMIN_PARITY     the code field's client and server validation messages
+// The e2e tests read the codes through the test-only hook GET /api/test/two-step/latest-code/:mobile
+// (NODE_ENV=test only). A new login supersedes an older attempt, so a CI retry starts clean.
 // Every run of e2e/global-setup.js deletes and re-inserts these rows, so each run starts with no
 // failed attempts and no lock (failed_login_count 0, locked_until NULL, the column defaults).
 // Within a run, the tests that send wrong passwords (FAILURES, LOCKOUT) also call
@@ -53,7 +61,48 @@ const E2E_STAFF_LOCKOUT = Object.freeze({
   staffId: 'GIS-E2E-0004',
   password: 'E2eLockout2026',
 });
-const ACCOUNTS = [E2E_STAFF, E2E_STAFF_BY_ID, E2E_STAFF_FAILURES, E2E_STAFF_LOCKOUT];
+const E2E_ADMIN_SIGN_IN = Object.freeze({
+  roleCode: 'principal',
+  fullName: 'E2E Principal',
+  email: 'e2e.principal@greenfield.example',
+  staffId: 'GIS-E2E-0101',
+  mobile: '+919000000111',
+  password: 'E2ePrincipal2026',
+});
+const E2E_ADMIN_WRONG_CODE = Object.freeze({
+  roleCode: 'school_admin',
+  fullName: 'E2E Wrong Code Admin',
+  email: 'e2e.admin.wrongcode@greenfield.example',
+  staffId: 'GIS-E2E-0102',
+  mobile: '+919000000112',
+  password: 'E2eWrongCode2026',
+});
+const E2E_ADMIN_RESEND = Object.freeze({
+  roleCode: 'principal',
+  fullName: 'E2E Resend Principal',
+  email: 'e2e.principal.resend@greenfield.example',
+  staffId: 'GIS-E2E-0103',
+  mobile: '+919000000113',
+  password: 'E2eResend2026',
+});
+const E2E_ADMIN_PARITY = Object.freeze({
+  roleCode: 'school_admin',
+  fullName: 'E2E Parity Admin',
+  email: 'e2e.admin.parity@greenfield.example',
+  staffId: 'GIS-E2E-0104',
+  mobile: '+919000000114',
+  password: 'E2eParity2026',
+});
+const ACCOUNTS = [
+  E2E_STAFF,
+  E2E_STAFF_BY_ID,
+  E2E_STAFF_FAILURES,
+  E2E_STAFF_LOCKOUT,
+  E2E_ADMIN_SIGN_IN,
+  E2E_ADMIN_WRONG_CODE,
+  E2E_ADMIN_RESEND,
+  E2E_ADMIN_PARITY,
+];
 
 const assertTestDb = (queryInterface) =>
   assertSampleTarget(queryInterface.sequelize.config.database, {
@@ -66,6 +115,10 @@ module.exports = {
   E2E_STAFF_BY_ID,
   E2E_STAFF_FAILURES,
   E2E_STAFF_LOCKOUT,
+  E2E_ADMIN_SIGN_IN,
+  E2E_ADMIN_WRONG_CODE,
+  E2E_ADMIN_RESEND,
+  E2E_ADMIN_PARITY,
 
   async up(queryInterface) {
     assertTestDb(queryInterface);
@@ -81,13 +134,14 @@ module.exports = {
         await q.query(
           `INSERT INTO users (school_id, full_name, email, staff_id, mobile, password_hash,
              password_changed_at)
-           VALUES (?, ?, ?, ?, NULL, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
           {
             replacements: [
               school.id,
               account.fullName,
               account.email,
               account.staffId,
+              account.mobile ?? null,
               hashes[i],
               new Date(),
             ],

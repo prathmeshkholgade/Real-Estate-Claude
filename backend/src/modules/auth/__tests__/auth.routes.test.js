@@ -406,15 +406,24 @@ describe('admin roles stop at the two-step decision point (AUTH-TC-118, AUTH-BR-
       });
 
       expect(res.status).toBe(200);
-      // Temporary body until AUTH-004 adds the attempt (challengeToken, codeExpiresAt,
-      // resendAvailableAt, triesLeft): see the AUTH-002 ticket, Verification.
+      // The full attempt (challengeToken, times, tries) is tested in twoStep.routes.test.js (AUTH-004).
       expect(res.body).toEqual({
         success: true,
-        data: { status: 'two_step_required', fullName: user.fullName, mobileMasked },
+        data: {
+          status: 'two_step_required',
+          challengeToken: expect.stringMatching(/^[0-9a-f]{64}$/),
+          fullName: user.fullName,
+          mobileMasked,
+          codeExpiresAt: expect.any(String),
+          resendAvailableAt: expect.any(String),
+          triesLeft: 3,
+        },
       });
       expect(res.headers['set-cookie']).toBeUndefined();
       expect(await sessionsOf(user.id)).toHaveLength(0);
-      expect(await eventsOf({ userId: user.id })).toHaveLength(0);
+      expect((await eventsOf({ userId: user.id })).map((ev) => ev.eventType)).toEqual([
+        'two_step_code_sent',
+      ]);
       const fresh = await User.findByPk(user.id, { raw: true });
       expect(fresh.lastLoginAt).toBeNull();
     },

@@ -1,6 +1,6 @@
 # auth: status
 
-Last updated: 2026-12-02 (AUTH-003 done)
+Last updated: 2026-12-02 (AUTH-004 done)
 
 ## Now
 
@@ -22,7 +22,8 @@ Last updated: 2026-12-02 (AUTH-003 done)
 ## Next actions
 
 - AUTH-003 done 2026-12-02: lockout inside `verifyCredentials` (5 wrong → 423 with the unlock time in the school's zone, UTC fallback; settings 1–20 attempts / 1–1440 minutes; users row locked first; unknown identifiers do the same DB work), AD-LOG-01 Locked state (server-time unlock, focus, Enter blocked), e2e lockout journey with per-attempt lock reset. Both reviews ran in parallel (faster flow); all findings fixed. Tests AUTH-TC-153..188.
-- Next ticket: AUTH-004 (two-step SMS code for admin roles), completing the temporary `two_step_required` body from AUTH-002.
+- AUTH-004 done 2026-12-02: two-step SMS for principal and school_admin (challenge token hashed, code HMAC, 5-minute code, 15-minute attempt, 3 wrong codes, resend after 30 s up to 5, a 6th resend ends the attempt), verify signs in in one transaction with the attempt, SMS sent inside the transaction, roles read under the lock, deadlock-free supersede; test hook behind `ENABLE_TEST_HOOKS` + loopback; AD-LOG-02 in all six states. Developer decisions: no per-account code-guessing limit for now (accepted risk), a lock after the password step does not stop the right code, "1 minutes" title left. Tests AUTH-TC-189..240.
+- Next ticket: AUTH-005 (refresh and logout).
 - Open design questions in figma.md (school colour theming, eye-off icon, branding failed state, description missing) and AUTH-Q-002, AUTH-Q-004.
 - Services must follow "Rules for services" in db.md (the school comes from the host; token lookups check the school; the inviter may create accounts), with tests. Map the trigger errors (`trg_*`) like the constraint names. Also apply "Notes for stage 4" in db.md (SMS stub outside production, email rule order).
 

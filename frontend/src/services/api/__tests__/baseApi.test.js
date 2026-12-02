@@ -46,7 +46,7 @@ describe('baseApi refresh on 401', () => {
     expect(me.data).toEqual({ success: true, data: { path: '/me' } });
     expect(other.data).toEqual({ success: true, data: { path: '/other' } });
     expect(refreshCalls).toBe(1);
-    expect(store.getState().auth).toEqual({
+    expect(store.getState().auth).toMatchObject({
       accessToken: 'fresh',
       user: { id: 1, roles: ['admin'] },
     });
@@ -64,7 +64,7 @@ describe('baseApi refresh on 401', () => {
     const me = await store.dispatch(testApi.endpoints.getMe.initiate());
 
     expect(me.error.status).toBe(401);
-    expect(store.getState().auth).toEqual({ accessToken: null, user: null });
+    expect(store.getState().auth).toMatchObject({ accessToken: null, user: null, twoStep: null });
   });
 });
 
@@ -84,7 +84,7 @@ describe('baseApi: no refresh for a request sent without an access token (AUTH-T
 
     expect(me.error.status).toBe(401);
     expect(refreshCalls).toBe(0);
-    expect(store.getState().auth).toEqual({ accessToken: null, user: null });
+    expect(store.getState().auth).toMatchObject({ accessToken: null, user: null });
   });
 
   test('the token is read when the request is sent: a token set while it runs does not count', async () => {
@@ -110,7 +110,7 @@ describe('baseApi: no refresh for a request sent without an access token (AUTH-T
 
     expect(me.error.status).toBe(401);
     expect(refreshCalls).toBe(0);
-    expect(store.getState().auth).toEqual({ accessToken: 'later', user: { id: 2 } });
+    expect(store.getState().auth).toMatchObject({ accessToken: 'later', user: { id: 2 } });
   });
 });
 
@@ -138,7 +138,7 @@ describe('baseApi: no refresh for the public auth routes', () => {
       expect(result.error.status).toBe(401);
       expect(result.error.data.error.code).toBe('INVALID_CREDENTIALS');
       expect(refreshCalls).toBe(0);
-      expect(store.getState().auth).toEqual({ accessToken: 'kept', user: { id: 1 } });
+      expect(store.getState().auth).toMatchObject({ accessToken: 'kept', user: { id: 1 } });
     },
   );
 

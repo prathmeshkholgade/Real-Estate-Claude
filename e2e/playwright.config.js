@@ -34,6 +34,8 @@ export default defineConfig({
         AUTH_RATE_LIMIT_MAX: '10000',
         APP_BASE_DOMAIN: 'localhost',
         DEFAULT_SCHOOL_SLUG: 'greenfield',
+        // The test-only hook that reads the latest two-step code (AUTH-004); NODE_ENV=test only.
+        ENABLE_TEST_HOOKS: 'true',
       },
       // Never reuse an API that is already running: it would not have the env above.
       reuseExistingServer: false,

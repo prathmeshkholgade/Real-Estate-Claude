@@ -1,0 +1,104 @@
+import {
+  hashToken,
+  signAccessToken,
+  signInSessionExpiresAt,
+  signRefreshToken,
+} from '../../utils/jwt.js';
+import * as repository from './auth.repository.js';
+
+// The last step of every login: the password login of non-admin staff (auth.service.js login) and
+// the two-step verification of admin roles (twoStep.service.js verifyTwoStep). Its own module so
+// both services use it without importing each other.
+
+// "+919845012345" -> "+91 98450 ••••5" (AUTH-BR-18, Figma AD-LOG-02). Never the full number.
+export const maskMobile = (mobile) => {
+  if (!mobile) return null;
+  const match = /^\+91(\d{10})$/.exec(mobile);
+  if (!match) return `••••${String(mobile).slice(-1)}`;
+  const digits = match[1];
+  return `+91 ${digits.slice(0, 5)} ••••${digits.slice(-1)}`;
+};
+
+/**
+ * The signed-in account as the API shows it (README "Me"): never a password hash, token or the
+ * full mobile. `school` is the portal's school row (null for a super admin).
+ */
+export const buildMe = (user, school, permissions) => ({
+  id: user.id,
+  fullName: user.fullName,
+  email: user.email ?? null,
+  staffId: user.staffId ?? null,
+  mobileMasked: maskMobile(user.mobile),
+  schoolId: user.schoolId ?? null,
+  roles: user.roles,
+  permissions,
+  school: school
+    ? {
+        id: school.id,
+        slug: school.slug,
+        name: school.name,
+        shortName: school.shortName,
+        timeZone: school.timeZone,
+      }
+    : null,
+});
+
+/**
+ * Everything of a sign-in that can fail without writing anything (AUTH-TC-147): the permissions,
+ * the access token, the refresh token and its session end. -> { record, result }:
+ * record = the rows to write (repository.createSignIn / writeSignIn; the refresh token only as its
+ * hash), result = { body, refreshCookie: { token, keepLoggedIn, expiresAt } } to answer once the
+ * rows are committed. loadPermissions is replaceable for tests.
+ */
+export const prepareSignIn = async ({
+  user,
+  school,
+  keepLoggedIn,
+  context = {},
+  now = new Date(),
+  loadPermissions = repository.findPermissionCodes,
+}) => {
+  const permissions = await loadPermissions(user.roles);
+  const me = buildMe(user, school, permissions);
+  const accessToken = signAccessToken({
+    userId: user.id,
+    schoolId: user.schoolId ?? null,
+    roles: user.roles,
+  });
+  const expiresAt = signInSessionExpiresAt({ keepLoggedIn, now });
+  const refresh = signRefreshToken({ userId: user.id, expiresAt });
+  return {
+    record: {
+      user,
+      schoolId: school?.id ?? null,
+      keepLoggedIn,
+      expiresAt: refresh.expiresAt,
+      ip: context.ip,
+      userAgent: context.userAgent,
+      refresh: {
+        tokenHash: hashToken(refresh.token),
+        jti: refresh.jti,
+        expiresAt: refresh.expiresAt,
+      },
+      now,
+    },
+    result: {
+      body: { status: 'signed_in', accessToken, user: me },
+      refreshCookie: { token: refresh.token, keepLoggedIn, expiresAt: refresh.expiresAt },
+    },
+  };
+};
+
+/**
+ * Creates the sign-in session and tokens (AUTH-BR-19, 20) for an account that passed every check
+ * (the password login of non-admin staff). The two-step verification writes the same rows inside
+ * its own locked transaction (twoStep.service.js). -> { body, refreshCookie }; the refresh token
+ * goes only into the cookie, never into the body.
+ */
+export const signIn = async (args) => {
+  // Everything that can fail runs BEFORE createSignIn commits, so a failure never leaves a session,
+  // refresh token and login_succeeded event behind without an answer (AUTH-TC-147).
+  const { record, result } = await prepareSignIn(args);
+  await repository.createSignIn(record);
+  return result;
+};

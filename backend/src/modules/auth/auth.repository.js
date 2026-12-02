@@ -33,15 +33,28 @@ export const findAccountForLogin = (schoolKey, lookup) =>
     }),
   );
 
+// An account by id, without its password hash (default scope), or null. Used after a lookup by a
+// token hash (two-step verify and resend), whose school the caller then checks (db.md "Rules for
+// services").
+export const findAccountById = (userId) =>
+  mapped(() =>
+    User.findByPk(userId, {
+      attributes: ['id', 'schoolId', 'fullName', 'email', 'staffId', 'mobile', 'status'],
+      raw: true,
+    }),
+  );
+
 // The role codes of an account, sorted. A separate query: an `include` together with the
 // withPassword scope makes Sequelize 6 select password_hash twice (MySQL "Duplicate column name").
-export const findRoleCodes = (userId) =>
+// options: { transaction } to read inside a caller's transaction (two-step verify, AUTH-004).
+export const findRoleCodes = (userId, { transaction } = {}) =>
   mapped(async () => {
     const roles = await UserRole.findAll({
       attributes: [],
       where: { userId },
       include: [{ model: Role, as: 'role', attributes: ['code'], required: true }],
       raw: true,
+      transaction,
     });
     return roles.map((r) => r['role.code']).sort();
   });
@@ -64,10 +77,11 @@ export const findPermissionCodes = (roleCodes) =>
 /**
  * One security event (AUTH-BR-36). schoolId is the portal's school (NULL on the platform portal),
  * userId only from a lookup scoped to that school (trg_auth_events_same_school). Never a password,
- * code, token or the typed identifier.
+ * code, token or the typed identifier. reason: a short machine code from a shared constant (for
+ * example TWO_STEP_END_REASONS on two_step_attempt_ended), never free text.
  */
 export const recordAuthEvent = (
-  { eventType, userId = null, schoolId = null, ip, userAgent },
+  { eventType, userId = null, schoolId = null, reason = null, ip, userAgent },
   options = {},
 ) =>
   mapped(() =>
@@ -76,6 +90,7 @@ export const recordAuthEvent = (
         eventType,
         userId,
         schoolId,
+        reason,
         ipAddress: clip(ip ?? '', IP_MAX),
         userAgent: clip(userAgent, USER_AGENT_MAX),
       },
@@ -137,44 +152,41 @@ export const updateLockState = (userId, decide) =>
  * hold the shared lock and wait for the other's exclusive one: an InnoDB deadlock (errno 1213, a
  * 500 for one of them). With the exclusive lock first, the second sign-in simply waits (AUTH-TC-145).
  */
-export const createSignIn = ({
-  user,
-  schoolId,
-  keepLoggedIn,
-  expiresAt,
-  ip,
-  userAgent,
-  refresh,
-  now,
-}) =>
-  mapped(() =>
-    sequelize.transaction(async (transaction) => {
-      // First statement: the exclusive lock on the users row (see LOCK ORDER above).
-      await User.update({ lastLoginAt: now }, { where: { id: user.id }, transaction });
-      const session = await SignInSession.create(
-        {
-          userId: user.id,
-          keepLoggedIn,
-          expiresAt,
-          lastUsedAt: now,
-          ipAddress: clip(ip ?? '', IP_MAX),
-          userAgent: clip(userAgent, USER_AGENT_MAX),
-        },
-        { transaction },
-      );
-      await RefreshToken.create(
-        {
-          signInSessionId: session.id,
-          tokenHash: refresh.tokenHash,
-          jti: refresh.jti,
-          expiresAt: refresh.expiresAt,
-        },
-        { transaction },
-      );
-      await recordAuthEvent(
-        { eventType: 'login_succeeded', userId: user.id, schoolId, ip, userAgent },
-        { transaction },
-      );
-      return { signInSessionId: session.id };
-    }),
+// The rows of a sign-in, inside the caller's transaction (createSignIn below, or the two-step
+// verification after the right code, twoStep.repository.js). The caller must already hold, or
+// take here as the first statement, the users row lock (LOCK ORDER above).
+export const writeSignIn = async (
+  { user, schoolId, keepLoggedIn, expiresAt, ip, userAgent, refresh, now },
+  { transaction },
+) => {
+  // First statement: the exclusive lock on the users row (see LOCK ORDER above).
+  await User.update({ lastLoginAt: now }, { where: { id: user.id }, transaction });
+  const session = await SignInSession.create(
+    {
+      userId: user.id,
+      keepLoggedIn,
+      expiresAt,
+      lastUsedAt: now,
+      ipAddress: clip(ip ?? '', IP_MAX),
+      userAgent: clip(userAgent, USER_AGENT_MAX),
+    },
+    { transaction },
   );
+  await RefreshToken.create(
+    {
+      signInSessionId: session.id,
+      tokenHash: refresh.tokenHash,
+      jti: refresh.jti,
+      expiresAt: refresh.expiresAt,
+    },
+    { transaction },
+  );
+  await recordAuthEvent(
+    { eventType: 'login_succeeded', userId: user.id, schoolId, ip, userAgent },
+    { transaction },
+  );
+  return { signInSessionId: session.id };
+};
+
+export const createSignIn = (record) =>
+  mapped(() => sequelize.transaction((transaction) => writeSignIn(record, { transaction })));
