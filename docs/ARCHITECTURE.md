@@ -76,7 +76,9 @@ docs/                   project docs, module specs, tickets
 - The bare `APP_BASE_DOMAIN` (for example `localhost:5000`): `DEFAULT_SCHOOL_SLUG` outside production only; in production `none`.
 - Anything else (a slug that fails the slug format, a reserved slug `www`/`api`, two labels, an IP address, another domain, no Host): `none`.
 
-Routes that need a school add `requireSchoolPortal` after `resolvePortal` (404 `SCHOOL_NOT_FOUND` unless `req.portal.kind === 'school'`); the branding route does.
+Routes that need a school add `requireSchoolPortal` after `resolvePortal` (404 `SCHOOL_NOT_FOUND` unless `req.portal.kind === 'school'`); the branding route does. The sign-in routes (login, two-step, refresh, logout, `/me`) use `requireSignInPortal` (a school or the platform, AUTH-009); every portal rule derives from `portalScopeOf` in `portal.scope.js`.
+
+Cookies across subdomains (AUTH-009 review): school hosts and `admin.<APP_BASE_DOMAIN>` are the same site, so `SameSite=Strict` does not stop a school subdomain page from sending requests with the admin host's host-only `refresh_token` cookie; such a request can only force a refresh (rotation) or a logout of the super admin, never read a token (CORS). Keep `CORS_ORIGINS` free of school subdomains for the admin API, so no school page can read admin responses.
 
 `req.host` follows `trust proxy` (`TRUST_PROXY`, off by default): when off, only the `Host` header counts and `X-Forwarded-Host` / `X-Forwarded-For` are ignored, so a client cannot choose a school or a rate-limit key by adding a header. Set it only behind a known reverse proxy; the per-IP limiters key on `req.ip`, which follows the same setting.
 

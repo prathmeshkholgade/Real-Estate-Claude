@@ -341,13 +341,122 @@ describe('login: decisions after the right password (AUTH-TC-123)', () => {
     expect(repository.recordAuthEvent).not.toHaveBeenCalled();
   });
 
-  test('only a school portal is accepted for now (AUTH-009 adds the platform portal)', async () => {
+  test('a host that is neither a school nor the platform: SCHOOL_NOT_FOUND, no lookup', async () => {
     await expect(
-      login({ portal: { kind: 'platform', school: null }, body, context }),
+      login({ portal: { kind: 'none', school: null }, body, context }),
     ).rejects.toMatchObject({
       code: 'SCHOOL_NOT_FOUND',
     });
     expect(repository.findAccountForLogin).not.toHaveBeenCalled();
+  });
+});
+
+describe('login on the platform portal (AUTH-009, AUTH-TC-369)', () => {
+  const platform = { kind: 'platform', school: null };
+  const body = { identifier: 'root@example.test', password: 'pw1', keepLoggedIn: true };
+  const superAdmin = (fields = {}) => {
+    found(account({ schoolId: null, staffId: null, roles: ['super_admin'], ...fields }));
+    password.verifyPassword.mockResolvedValue(true);
+  };
+
+  test('looks up school_key 0 and ALWAYS starts the two-step with school null', async () => {
+    superAdmin();
+    twoStep.startTwoStep.mockResolvedValue({ body: { status: 'two_step_required' } });
+    await expect(login({ portal: platform, body, context })).resolves.toEqual({
+      body: { status: 'two_step_required' },
+    });
+    expect(repository.findAccountForLogin).toHaveBeenCalledWith(0, { email: 'root@example.test' });
+    expect(twoStep.startTwoStep).toHaveBeenCalledWith(
+      expect.objectContaining({ school: null, keepLoggedIn: true, context }),
+    );
+    expect(repository.createSignIn).not.toHaveBeenCalled();
+  });
+
+  test('a super admin without a mobile: 403 NO_MOBILE, login_refused_no_mobile with school null', async () => {
+    superAdmin({ mobile: null });
+    await expect(login({ portal: platform, body, context })).rejects.toMatchObject({
+      code: 'NO_MOBILE',
+      status: 403,
+      message: authMessages.errors.noMobile,
+    });
+    expect(repository.recordAuthEvent).toHaveBeenCalledWith({
+      eventType: 'login_refused_no_mobile',
+      userId: 41,
+      schoolId: null,
+      ip: context.ip,
+      userAgent: context.userAgent,
+    });
+    expect(twoStep.startTwoStep).not.toHaveBeenCalled();
+  });
+
+  test('a disabled super admin: 403 ACCOUNT_DISABLED (before the mobile check)', async () => {
+    superAdmin({ status: 'disabled', mobile: null });
+    await expect(login({ portal: platform, body, context })).rejects.toMatchObject({
+      code: 'ACCOUNT_DISABLED',
+    });
+    expect(repository.recordAuthEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: 'login_refused_disabled', schoolId: null }),
+    );
+  });
+
+  test.each([
+    ['active', 'active'],
+    ['disabled', 'disabled'],
+  ])(
+    'a %s platform account without super_admin: counted as a wrong password, 401 (review fix 3)',
+    async (_n, status) => {
+      superAdmin({ roles: [], status });
+      await expect(login({ portal: platform, body, context })).rejects.toMatchObject({
+        code: 'INVALID_CREDENTIALS',
+        status: 401,
+      });
+      // The wrong-password transaction, never the reset of a right password.
+      expect(repository.updateLockState).toHaveBeenCalledTimes(1);
+      expect(repository.updateLockState).toHaveBeenCalledWith(41, expect.any(Function));
+      expect(repository.recordAuthEvent).toHaveBeenCalledTimes(1);
+      expect(repository.recordAuthEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ eventType: 'login_failed', userId: 41, schoolId: null }),
+      );
+      expect(twoStep.startTwoStep).not.toHaveBeenCalled();
+    },
+  );
+
+  test('a platform account without super_admin and a count of 2: the wrong-password decision (count 3), no reset', async () => {
+    superAdmin({ roles: [], failedLoginCount: 2 });
+    let decision;
+    repository.updateLockState.mockImplementation(async (userId, decide) => {
+      decision = decide({ id: userId, failedLoginCount: 2, lockedUntil: null });
+      return decision.outcome;
+    });
+    await expect(login({ portal: platform, body, context })).rejects.toMatchObject({
+      code: 'INVALID_CREDENTIALS',
+    });
+    expect(decision.changes).toEqual({ failedLoginCount: 3, lockedUntil: null });
+  });
+});
+
+describe('getMe on the platform portal (AUTH-009)', () => {
+  test('a super admin: Me with school null', async () => {
+    repository.findAccountById.mockResolvedValue({
+      ...account({ schoolId: null, staffId: null }),
+      passwordHash: undefined,
+    });
+    repository.findPermissionCodes.mockResolvedValue(['schools.manage', 'schools.view']);
+    const me = await getMe({ user: { id: 41, roles: ['super_admin'] }, school: null });
+    expect(me).toMatchObject({ schoolId: null, school: null, roles: ['super_admin'] });
+  });
+
+  test('a school account on the platform, or a super admin on a school: 401', async () => {
+    repository.findAccountById.mockResolvedValue(account());
+    await expect(
+      getMe({ user: { id: 41, roles: ['teacher'] }, school: null }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    repository.findAccountById.mockResolvedValue(account({ schoolId: null }));
+    await expect(getMe({ user: { id: 41, roles: ['super_admin'] }, school })).rejects.toMatchObject(
+      {
+        code: 'UNAUTHORIZED',
+      },
+    );
   });
 });
 

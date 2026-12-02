@@ -485,14 +485,13 @@ describe('validation: 422 with the shared messages in error.fields (AUTH-TC-119)
   });
 });
 
-describe('portal: only a school host can log in for now (AUTH-TC-120)', () => {
+describe('portal: a host that is neither an active school nor the platform cannot log in (AUTH-TC-120; the platform portal: platform.routes.test.js, AUTH-009)', () => {
   const schoolNotFound = {
     success: false,
     error: { code: 'SCHOOL_NOT_FOUND', message: ERROR_CODES.SCHOOL_NOT_FOUND.message },
   };
 
   test.each([
-    ['the platform portal (until AUTH-009)', `admin.${env.APP_BASE_DOMAIN}`],
     ['an unknown school', `tc-login-none-${stamp}.${env.APP_BASE_DOMAIN}`],
     ['another domain', 'example.org'],
   ])('%s: 404 SCHOOL_NOT_FOUND', async (_name, host) => {

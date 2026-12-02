@@ -5,7 +5,12 @@ import jwt from 'jsonwebtoken';
 import { describe, expect, jest, test } from '@jest/globals';
 import { env } from '../../config/env.js';
 import { signAccessToken } from '../../utils/jwt.js';
-import { authorize, createAuthenticate, createRequirePermission } from '../authenticate.js';
+import {
+  authorize,
+  createAuthenticate,
+  createRequirePermission,
+  requireSchoolUser,
+} from '../authenticate.js';
 
 const T0 = new Date('2026-12-02T08:00:00.000Z');
 const HOUR = 60 * 60 * 1000;
@@ -30,9 +35,12 @@ const requestWith = (authorization, portal = { kind: 'school', school: SCHOOL })
   portal,
 });
 
-const makeAuthenticate = ({ row = sessionRow(), now = T0 } = {}) => {
+const makeAuthenticate = ({ row = sessionRow(), now = T0, portals } = {}) => {
   const findSession = jest.fn(async (id) => (row && id === row.id ? { ...row } : null));
-  return { findSession, authenticate: createAuthenticate({ findSession, clock: () => now }) };
+  return {
+    findSession,
+    authenticate: createAuthenticate({ findSession, clock: () => now, portals }),
+  };
 };
 
 // Runs a middleware: -> { error } when it threw or called next(err), { passed: true } otherwise.
@@ -187,7 +195,7 @@ describe('authenticate: the token school must be the host school (AUTH-TC-302)',
   });
 
   test.each([
-    ['the platform portal (AUTH-009)', { kind: 'platform', school: null }],
+    ['a school token on the platform portal (AUTH-009)', { kind: 'platform', school: null }],
     ['an unknown host', { kind: 'none', school: null }],
   ])('%s -> 401', async (_name, portal) => {
     const { authenticate } = makeAuthenticate();
@@ -315,4 +323,83 @@ describe('authenticate: token hardening (AUTH-TC-326)', () => {
       expect(await run(authenticate, req)).toEqual({ passed: true });
     },
   );
+});
+
+describe('authenticate on the platform portal (AUTH-009, AUTH-TC-371)', () => {
+  const PLATFORM = { kind: 'platform', school: null };
+  const ANY = ['school', 'platform'];
+  const superRow = (overrides = {}) =>
+    sessionRow({ schoolId: null, roles: ['super_admin'], ...overrides });
+  const superToken = () => tokenFor({ schoolId: null, roles: ['super_admin'] });
+
+  test('a super admin token: passes, req.user.schoolId null, roles from the DB', async () => {
+    const { authenticate } = makeAuthenticate({ row: superRow(), portals: ANY });
+    const req = requestWith(`Bearer ${superToken()}`, PLATFORM);
+    expect(await run(authenticate, req)).toEqual({ passed: true });
+    expect(req.user).toEqual({ id: 41, schoolId: null, roles: ['super_admin'], sessionId: 900 });
+  });
+
+  test.each([
+    ['lost super_admin', { roles: [] }],
+    ['disabled', { status: 'disabled' }],
+    ['revoked', { revokedAt: T0 }],
+    ['a school account behind a null-school token', { schoolId: 7 }],
+  ])('a super admin session %s -> 401', async (_name, overrides) => {
+    const { authenticate } = makeAuthenticate({ row: superRow(overrides), portals: ANY });
+    expectCode(
+      await run(authenticate, requestWith(`Bearer ${superToken()}`, PLATFORM)),
+      'UNAUTHORIZED',
+      401,
+    );
+  });
+
+  test('the default authenticate is school-only: a valid super admin session on the platform -> 401 (review fix 1)', async () => {
+    const { authenticate, findSession } = makeAuthenticate({ row: superRow() });
+    expectCode(
+      await run(authenticate, requestWith(`Bearer ${superToken()}`, PLATFORM)),
+      'UNAUTHORIZED',
+      401,
+    );
+    expect(findSession).not.toHaveBeenCalled();
+  });
+
+  test('a token without the schoolId claim -> 401 (review fix 6)', async () => {
+    const { authenticate } = makeAuthenticate({ row: superRow(), portals: ANY });
+    const token = jwt.sign({ roles: ['super_admin'], sid: 900 }, env.JWT_ACCESS_SECRET, {
+      algorithm: 'HS256',
+      subject: '41',
+      expiresIn: '5m',
+    });
+    expectCode(
+      await run(authenticate, requestWith(`Bearer ${token}`, PLATFORM)),
+      'UNAUTHORIZED',
+      401,
+    );
+  });
+
+  test('an unknown portal kind in portals throws when built', () => {
+    expect(() => createAuthenticate({ portals: ['school', 'moon'] })).toThrow(TypeError);
+  });
+
+  test('requireSchoolUser: 403 for a super admin (schoolId null), passes a school user, 401 without req.user', async () => {
+    expectCode(
+      await run(requireSchoolUser, { user: { id: 41, schoolId: null } }),
+      'FORBIDDEN',
+      403,
+    );
+    expect(await run(requireSchoolUser, { user: { id: 41, schoolId: 7 } })).toEqual({
+      passed: true,
+    });
+    expectCode(await run(requireSchoolUser, {}), 'UNAUTHORIZED', 401);
+  });
+
+  test('a school token (schoolId 7) on the platform: 401 before any session read', async () => {
+    const { authenticate, findSession } = makeAuthenticate({ portals: ANY });
+    expectCode(
+      await run(authenticate, requestWith(`Bearer ${tokenFor()}`, PLATFORM)),
+      'UNAUTHORIZED',
+      401,
+    );
+    expect(findSession).not.toHaveBeenCalled();
+  });
 });

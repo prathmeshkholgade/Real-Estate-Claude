@@ -1,9 +1,7 @@
 import crypto from 'node:crypto';
 import {
   AUTH_RULES,
-  STAFF_ROLE_CODES,
   TWO_STEP_END_REASONS,
-  TWO_STEP_ROLE_CODES,
   USER_STATUSES,
   authMessages,
   formatMessage,
@@ -12,12 +10,15 @@ import { AppError } from '../../utils/AppError.js';
 import { hashToken, hashTwoStepCode } from '../../utils/jwt.js';
 import * as authRepository from './auth.repository.js';
 import { getSenders } from './auth.senders.js';
+import { belongsToPortal, mayPassTwoStep, signInScopeOf } from './portal.scope.js';
 import { assertAccessToken, maskMobile, prepareSignIn } from './signIn.service.js';
 import * as repository from './twoStep.repository.js';
 
-// Two-step verification of admin roles on a school portal (AUTH-004, AUTH-BR-11..18):
-// startTwoStep (after the right password), verifyTwoStep, resendTwoStep. The platform portal
-// (super admin) comes in AUTH-009.
+// Two-step verification of admin roles on a school portal (AUTH-004, AUTH-BR-11..18) and of the
+// super admin on the platform portal (AUTH-009; school null, events with school_id NULL):
+// startTwoStep (after the right password), verifyTwoStep, resendTwoStep. An attempt is only usable
+// on the portal of its account (a super admin's never on a school host, a school's never on the
+// platform host).
 //
 // One attempt = one login_challenges row. Only hashes are stored: the challenge token (sent to
 // the browser) as SHA-256, the code as an HMAC with TWO_STEP_CODE_SECRET (hashTwoStepCode). The
@@ -78,12 +79,16 @@ export const codeMatches = (code, storedHash) => {
   return typed.length === stored.length && crypto.timingSafeEqual(typed, stored);
 };
 
-const smsText = (code, school, rules) =>
-  formatMessage(authMessages.sms.twoStepCode, {
+// The SMS names the school; the super admin's (no school) uses the platform text.
+const smsText = (code, school, rules) => {
+  const minutes = Math.round(rules.codeTtlSeconds / 60);
+  if (!school) return formatMessage(authMessages.sms.twoStepCodePlatform, { code, minutes });
+  return formatMessage(authMessages.sms.twoStepCode, {
     code,
     schoolShortName: school.shortName,
-    minutes: Math.round(rules.codeTtlSeconds / 60),
+    minutes,
   });
+};
 
 // The errors of the contract (README "Error codes"), with the filled messages.
 export const codeWrongError = (triesLeft) =>
@@ -113,11 +118,11 @@ const throwFor = (outcome) => {
   throw OUTCOME_ERRORS[outcome.kind](outcome);
 };
 
-const hasAnyRole = (roles, codes) => roles.some((code) => codes.includes(code));
 const isLocked = (user, at) => user.lockedUntil != null && ms(user.lockedUntil) > ms(at);
 
 /**
- * After the right password of an admin-role account with a mobile (auth.service.js login):
+ * After the right password of an admin-role account with a mobile (auth.service.js login); school
+ * is the portal's school, null for the super admin on the platform portal (AUTH-009):
  * creates the attempt, sends the code by SMS and records `two_step_code_sent` (a pending attempt of
  * the same account is ended as superseded first, with `two_step_attempt_ended`). The SMS is sent
  * inside the transaction: if it fails, nothing is kept (500; the previous attempt stays pending).
@@ -151,7 +156,7 @@ export const startTwoStep = async ({
     eventType,
     reason,
     userId: user.id,
-    schoolId: school.id,
+    schoolId: school?.id ?? null,
     ip: context.ip,
     userAgent: context.userAgent,
   });
@@ -180,31 +185,33 @@ export const startTwoStep = async ({
 
 /**
  * The account of an attempt as seen from this portal, before any write: the attempt must exist
- * and its account must belong to the portal's school (lookups by token hash are global, db.md
- * "Rules for services"). Anything else is TWO_STEP_CHALLENGE_ENDED, the same answer for an
- * unknown token and another school's token, and nothing is written.
+ * and its account must belong to the portal (the school's, or school_id NULL on the platform;
+ * lookups by token hash are global, db.md "Rules for services"). Anything else is
+ * TWO_STEP_CHALLENGE_ENDED, the same answer for an unknown token, another school's token and a
+ * token of the other kind of portal, and nothing is written.
  */
 const loadAttemptAccount = async ({ portal, challengeToken }) => {
-  if (portal?.kind !== 'school' || !portal.school) throw new AppError('SCHOOL_NOT_FOUND');
+  const scope = signInScopeOf(portal);
   const tokenHash = hashToken(challengeToken);
   const userId = await repository.findChallengeUserId(tokenHash);
   const account = userId == null ? null : await authRepository.findAccountById(userId);
-  if (!account || account.schoolId !== portal.school.id) throw OUTCOME_ERRORS.ended();
-  return { tokenHash, account, school: portal.school };
+  if (!account || !belongsToPortal(scope, account)) throw OUTCOME_ERRORS.ended();
+  return { tokenHash, account, scope, school: scope.school };
 };
 
 /**
  * The checks every verify and resend makes on the locked rows, in this order (README contract):
- * no attempt / not pending / account disabled, of another school, or without a staff and a
- * two-step role any more -> ended (nothing written); the 15-minute attempt is over -> ended, and
- * the attempt becomes `expired` with `two_step_attempt_ended` (reason expired).
+ * no attempt / not pending / account disabled, not of this portal, or without the portal's role
+ * (a staff role on a school portal, super_admin on the platform) and a two-step role any more ->
+ * ended (nothing written); the 15-minute attempt is over -> ended, and the attempt becomes
+ * `expired` with `two_step_attempt_ended` (reason expired).
  * -> a decision, or null when the attempt is usable.
  */
-const checkAttempt = ({ challenge, user, roles, schoolId, at, event }) => {
+const checkAttempt = ({ challenge, user, roles, scope, at, event }) => {
   const ended = { outcome: { kind: 'ended' } };
   if (!challenge || challenge.status !== 'pending') return ended;
-  if (!user || user.status !== ACTIVE || user.schoolId !== schoolId) return ended;
-  if (!hasAnyRole(roles, STAFF_ROLE_CODES) || !hasAnyRole(roles, TWO_STEP_ROLE_CODES)) return ended;
+  if (!user || user.status !== ACTIVE || !belongsToPortal(scope, user)) return ended;
+  if (!mayPassTwoStep(scope, roles)) return ended;
   if (LOCK_ENDS_TWO_STEP && isLocked(user, at)) return ended;
   if (ms(at) >= ms(challenge.expiresAt)) {
     return {
@@ -217,12 +224,12 @@ const checkAttempt = ({ challenge, user, roles, schoolId, at, event }) => {
 };
 
 const eventFor =
-  ({ account, school, context }) =>
+  ({ account, scope, context }) =>
   (eventType, reason = null) => ({
     eventType,
     reason,
     userId: account.id,
-    schoolId: school.id,
+    schoolId: scope.schoolId,
     ip: context.ip,
     userAgent: context.userAgent,
   });
@@ -251,8 +258,11 @@ export const verifyTwoStep = async ({
   loadPermissions,
 }) => {
   const { challengeToken, code } = body;
-  const { tokenHash, account, school } = await loadAttemptAccount({ portal, challengeToken });
-  const event = eventFor({ account, school, context });
+  const { tokenHash, account, scope, school } = await loadAttemptAccount({
+    portal,
+    challengeToken,
+  });
+  const event = eventFor({ account, scope, context });
   let prepared;
 
   const outcome = await repository.updateChallenge(
@@ -260,7 +270,7 @@ export const verifyTwoStep = async ({
     tokenHash,
     async ({ challenge, user, roles }) => {
       const at = wholeSecond(clock());
-      const refused = checkAttempt({ challenge, user, roles, schoolId: school.id, at, event });
+      const refused = checkAttempt({ challenge, user, roles, scope, at, event });
       if (refused) return refused;
       if (ms(at) >= ms(challenge.codeExpiresAt)) return { outcome: { kind: 'codeExpired' } };
 
@@ -326,13 +336,13 @@ export const resendTwoStep = async ({
   sms = getSenders().sms,
   generateCode = () => generateTwoStepCode(rules.codeLength),
 }) => {
-  const { tokenHash, account, school } = await loadAttemptAccount({
+  const { tokenHash, account, scope, school } = await loadAttemptAccount({
     portal,
     challengeToken: body.challengeToken,
   });
   // Assumed: an account whose mobile was removed since the password step cannot get a new code.
   if (!account.mobile) throw OUTCOME_ERRORS.ended();
-  const event = eventFor({ account, school, context });
+  const event = eventFor({ account, scope, context });
   const code = generateCode();
   const codeHash = hashTwoStepCode(code);
 
@@ -341,7 +351,7 @@ export const resendTwoStep = async ({
     tokenHash,
     async ({ challenge, user, roles }) => {
       const at = wholeSecond(clock());
-      const refused = checkAttempt({ challenge, user, roles, schoolId: school.id, at, event });
+      const refused = checkAttempt({ challenge, user, roles, scope, at, event });
       if (refused) return refused;
       if (challenge.resendCount >= rules.maxResends) {
         return {

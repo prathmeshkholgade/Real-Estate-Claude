@@ -385,10 +385,22 @@ describe('verifyTwoStep with a controlled clock (AUTH-TC-201)', () => {
     });
   });
 
-  test('only a school portal (AUTH-009 adds the platform portal)', async () => {
+  test('a host that is neither a school nor the platform: SCHOOL_NOT_FOUND', async () => {
     await expect(
-      verifyTwoStep({ portal: { kind: 'platform' }, body: { challengeToken: 'a', code: '1' } }),
+      verifyTwoStep({ portal: { kind: 'none' }, body: { challengeToken: 'a', code: '1' } }),
     ).rejects.toMatchObject({ code: 'SCHOOL_NOT_FOUND' });
+  });
+
+  test("a school account's attempt on the platform portal: CHALLENGE_ENDED, nothing written (AUTH-009)", async () => {
+    const { body } = await start();
+    await expect(
+      verifyTwoStep({
+        portal: { kind: 'platform', school: null },
+        body: { challengeToken: body.challengeToken, code: '123456' },
+        now: at(1),
+      }),
+    ).rejects.toMatchObject({ code: 'TWO_STEP_CHALLENGE_ENDED' });
+    expect(twoStepRepository.updateChallenge).not.toHaveBeenCalled();
   });
 });
 

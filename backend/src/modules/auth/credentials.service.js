@@ -6,11 +6,13 @@ import { hashPassword, verifyPassword } from '../../utils/password.js';
 import { passwordStampOf } from '../../utils/passwordStamp.js';
 import { formatClockTime } from '../../utils/time.js';
 import * as repository from './auth.repository.js';
+import { PLATFORM_TIME_ZONE } from './portal.constants.js';
+import { mayUsePortal } from './portal.scope.js';
 
 // The ONE place that checks a password at login (AUTH-002 acceptance criterion 1). Every password
-// login calls verifyCredentials: the school portal now (auth.service.js login), the platform
-// portal in AUTH-009 (same call with portal.kind 'platform': lookup on school_key 0, events with
-// school_id NULL). The lockout (AUTH-003) lives inside it, so no caller changes.
+// login calls verifyCredentials (auth.service.js login): a school portal, and the platform portal
+// (AUTH-009: portal.kind 'platform', lookup on school_key 0 so only super admins are found, events
+// with school_id NULL, unlock time in PLATFORM_TIME_ZONE). The lockout (AUTH-003) lives inside it.
 //
 // It only answers "is this the right password for an account found on this portal?". What happens
 // next (disabled, not staff, no mobile, two-step, sign in) is decided by the caller, and only after
@@ -36,7 +38,8 @@ export const invalidCredentialsError = (lockSettings = envLockSettings()) =>
 /**
  * 423 ACCOUNT_LOCKED (README "Error codes"): the message is the shared alerts.lockedText, filled;
  * details = { unlockAt (ISO UTC), unlockTime (in the school's time zone, "10:45 AM"), lockMinutes,
- * threshold }. On the platform portal (no school) the time is shown in UTC (assumed until AUTH-009).
+ * threshold }. On the platform portal (no school) the time is shown in Asia/Kolkata
+ * (PLATFORM_TIME_ZONE, developer 2026-12-02, AUTH-009).
  */
 export const accountLockedError = ({ lockedUntil, timeZone, lockSettings = envLockSettings() }) => {
   const unlockTime = formatClockTime(lockedUntil, timeZone, { roundUp: true });
@@ -59,12 +62,15 @@ export const accountLockedError = ({ lockedUntil, timeZone, lockSettings = envLo
 const portalScope = (portal) => {
   if (portal?.kind === 'school' && portal.school) {
     return {
+      kind: 'school',
       schoolKey: portal.school.id,
       eventSchoolId: portal.school.id,
       timeZone: portal.school.timeZone,
     };
   }
-  if (portal?.kind === 'platform') return { schoolKey: 0, eventSchoolId: null, timeZone: 'UTC' };
+  if (portal?.kind === 'platform') {
+    return { kind: 'platform', schoolKey: 0, eventSchoolId: null, timeZone: PLATFORM_TIME_ZONE };
+  }
   throw new TypeError('verifyCredentials: needs a school or platform portal');
 };
 
@@ -174,7 +180,7 @@ export const verifyCredentials = async ({
   clock = now ? () => now : () => new Date(),
   lockSettings = envLockSettings(),
 }) => {
-  const { schoolKey, eventSchoolId, timeZone } = portalScope(portal);
+  const { kind, schoolKey, eventSchoolId, timeZone } = portalScope(portal);
   const account = await repository.findAccountForLogin(schoolKey, toIdentifierLookup(identifier));
 
   const event = (eventType, { userId = account?.id ?? null } = {}) => ({
@@ -197,15 +203,31 @@ export const verifyCredentials = async ({
   const hash = account?.passwordHash ?? (await dummyHashPromise);
   const passwordMatches = await verifyPassword(password, hash);
 
-  if (!account || !account.passwordHash || !passwordMatches) {
-    // Unknown identifier: the same transaction without an account (AUTH-BR-04, AUTH-TC-176/179).
-    // Assumed: an account without a password yet counts like any wrong password.
+  // A wrong password: counted (and locked at the threshold) in one transaction.
+  const refuseAsWrongPassword = async (userId) => {
     const outcome = await repository.updateLockState(
-      account?.id ?? null,
+      userId,
       onWrongPassword({ clock, lockSettings, event }),
     );
     if (outcome.lockedUntil) throw lockedError(outcome.lockedUntil);
     throw invalidCredentialsError(lockSettings);
+  };
+
+  if (!account || !account.passwordHash || !passwordMatches) {
+    // Unknown identifier: the same transaction without an account (AUTH-BR-04, AUTH-TC-176/179).
+    // Assumed: an account without a password yet counts like any wrong password.
+    return refuseAsWrongPassword(account?.id ?? null);
+  }
+
+  // Platform portal (AUTH-009 review fix 3): only super_admin may sign in there (AUTH-BR-05). A
+  // platform account without it (active or disabled) is answered exactly like a wrong password and
+  // COUNTED as one (assumed), before any reset of the lockout state and before the disabled check,
+  // so the platform reveals nothing about it and the right password never unlocks it. Roles are
+  // read here, after bcrypt (as below for every account); a role removed after this read is caught
+  // again by the two-step, which re-reads the roles under the users-row lock.
+  const platformRoles = kind === 'platform' ? await repository.findRoleCodes(account.id) : null;
+  if (platformRoles && !mayUsePortal({ kind }, platformRoles)) {
+    return refuseAsWrongPassword(account.id);
   }
 
   // Right password. Nothing to reset (count 0, no lock in the lookup): no transaction (review
@@ -220,7 +242,7 @@ export const verifyCredentials = async ({
 
   // Roles only now, after the right password: before bcrypt a known and an unknown identifier
   // cost the same single lookup (AUTH-BR-04, AUTH-TC-146).
-  const roles = await repository.findRoleCodes(account.id);
+  const roles = platformRoles ?? (await repository.findRoleCodes(account.id));
   const { passwordHash: _hash, failedLoginCount: _count, lockedUntil: _lock, ...user } = account;
   // passwordStamp: what writeSignIn compares with the locked row (AUTH-007 review fix 1).
   return { ...user, roles, passwordStamp: passwordStampOf(account) };

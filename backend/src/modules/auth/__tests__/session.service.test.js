@@ -240,14 +240,68 @@ describe('refreshSession: refusals (AUTH-TC-243)', () => {
     expect(sessionRepository.updateSignInSession).not.toHaveBeenCalled();
   });
 
-  test('a non-school portal: SCHOOL_NOT_FOUND (AUTH-009 adds the platform)', async () => {
+  test('a host that is neither a school nor the platform: SCHOOL_NOT_FOUND', async () => {
     await expect(
-      refreshSession({
-        portal: { kind: 'platform', school: null },
-        refreshToken: current,
-        context,
-      }),
+      refreshSession({ portal: { kind: 'none', school: null }, refreshToken: current, context }),
     ).rejects.toMatchObject({ code: 'SCHOOL_NOT_FOUND' });
+  });
+});
+
+describe('the platform portal (AUTH-009, AUTH-TC-370)', () => {
+  const platform = { kind: 'platform', school: null };
+  const asSuperAdmin = () => {
+    userRow.schoolId = null;
+    roles = ['super_admin'];
+    authRepository.findAccountById.mockImplementation(async (id) =>
+      id === account.id ? { ...account, schoolId: null, staffId: null } : null,
+    );
+  };
+
+  test("a super admin's token: rotated, access token schoolId null, Me school null, no school on events", async () => {
+    asSuperAdmin();
+    const result = await refreshSession({
+      portal: platform,
+      refreshToken: current,
+      context,
+      now: T0,
+    });
+    expect(verifyAccessToken(result.body.accessToken)).toMatchObject({ schoolId: null, sid: 900 });
+    expect(result.body.user).toMatchObject({
+      schoolId: null,
+      school: null,
+      roles: ['super_admin'],
+    });
+  });
+
+  test('a super admin without super_admin any more: SESSION_EXPIRED', async () => {
+    asSuperAdmin();
+    roles = [];
+    await expect(
+      refreshSession({ portal: platform, refreshToken: current, context, now: T0 }),
+    ).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+  });
+
+  test("a school account's token on the platform: SESSION_EXPIRED, nothing written", async () => {
+    await expect(
+      refreshSession({ portal: platform, refreshToken: current, context, now: T0 }),
+    ).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+    expect(sessionRepository.updateSignInSession).not.toHaveBeenCalled();
+  });
+
+  test("a super admin's token on a school portal: SESSION_EXPIRED; logout there writes nothing", async () => {
+    asSuperAdmin();
+    await expect(
+      refreshSession({ portal, refreshToken: current, context, now: T0 }),
+    ).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+    await logout({ portal, refreshToken: current, context, now: T0 });
+    expect(sessionRepository.updateSignInSession).not.toHaveBeenCalled();
+  });
+
+  test('logout of a super admin on the platform: revoked, logout event with school null', async () => {
+    asSuperAdmin();
+    await logout({ portal: platform, refreshToken: current, context, now: T0 });
+    expect(session.revokedAt).not.toBeNull();
+    expect(events).toEqual([expect.objectContaining({ eventType: 'logout', schoolId: null })]);
   });
 });
 

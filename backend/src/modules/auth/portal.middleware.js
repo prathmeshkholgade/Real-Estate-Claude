@@ -1,6 +1,7 @@
 import { env } from '../../config/env.js';
 import { AppError } from '../../utils/AppError.js';
 import { PLATFORM_LABEL, RESERVED_SLUGS, SLUG_PATTERN } from './portal.constants.js';
+import { signInScopeOf } from './portal.scope.js';
 import { findActiveSchoolBySlug } from './schools.repository.js';
 
 // Which portal a request is for, from its host (DEC-002, AUTH-BR-29, docs/modules/auth/README.md
@@ -92,5 +93,16 @@ export const resolvePortal = createPortalResolver();
  */
 export const requireSchoolPortal = (req, _res, next) => {
   if (req.portal?.kind !== 'school' || !req.portal.school) throw new AppError('SCHOOL_NOT_FOUND');
+  next();
+};
+
+/**
+ * After resolvePortal (AUTH-009): lets the request through on a school portal OR the platform
+ * portal (admin.<APP_BASE_DOMAIN>, the super admin). Used by the sign-in routes: login, two-step
+ * verify and resend, refresh, logout and /me. Forgot, reset, invitation and branding stay behind
+ * requireSchoolPortal. Anything else (unknown, inactive, no host) -> 404 SCHOOL_NOT_FOUND.
+ */
+export const requireSignInPortal = (req, _res, next) => {
+  signInScopeOf(req.portal); // throws 404 SCHOOL_NOT_FOUND for any other host
   next();
 };

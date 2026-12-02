@@ -92,6 +92,9 @@ export const authMessages = {
   sms: {
     twoStepCode:
       '{code} is your {schoolShortName} verification code. It works for {minutes} minutes. Never share it.', // AUTH-BR-14/18 (assumed wording)
+    // The super admin on the platform portal has no school to name (AUTH-009).
+    twoStepCodePlatform:
+      '{code} is your platform verification code. It works for {minutes} minutes. Never share it.', // AUTH-BR-14/18 (assumed wording)
   },
 
   // Emails (AUTH-BR-28). Written to the server log by the log-only email sender until a real

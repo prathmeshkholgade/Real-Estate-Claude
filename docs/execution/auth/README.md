@@ -14,7 +14,7 @@ Prefix `AUTH`. Branch `feature/auth`. Spec: [docs/modules/auth/README.md](../../
 | [AUTH-006](tickets/AUTH-006-roles-permissions-and-me.md) | Protect routes by role and permission, and return /me | done (2026-12-02) | AUTH-005 |
 | [AUTH-007](tickets/AUTH-007-reset-forgotten-password.md) | Reset a forgotten password by emailed link (backend; frontend pending Figma) | done (2026-12-02) | AUTH-002, AUTH-005 |
 | [AUTH-008](tickets/AUTH-008-set-first-password-invitation.md) | Set a first password from an invitation (backend; frontend pending Figma) | done (2026-12-02) | AUTH-002 |
-| [AUTH-009](tickets/AUTH-009-super-admin-platform-portal.md) | Sign in the super admin on the platform portal (backend; frontend pending Figma) | ready-for-agent | AUTH-004 |
+| [AUTH-009](tickets/AUTH-009-super-admin-platform-portal.md) | Sign in the super admin on the platform portal (backend; frontend pending Figma) | done (2026-12-02) | AUTH-004 |
 | [AUTH-010](tickets/AUTH-010-full-auth-journeys-e2e.md) | Run the full auth journeys end to end | ready-for-agent | AUTH-003, 004, 006, 007, 008, 009 |
 
 Approved 2026-12-01. Built strictly one at a time in this order: 001 → 002 → 003 → 004 → 005 → 006 → 007 → 008 → 009 → 010 (the "Blocked by" column shows the real dependencies; the order is stricter). Lockout lives in the one credential-verification step (AUTH-002), so it covers non-admin staff, school admins and principals before their SMS step, and the super admin (tested in AUTH-003 and AUTH-009). AUTH-008 depends only on AUTH-002: it reuses the password-setting step that AUTH-007 extracts, not the forgot/reset flow.

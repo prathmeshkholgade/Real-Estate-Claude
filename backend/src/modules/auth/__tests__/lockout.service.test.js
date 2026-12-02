@@ -393,11 +393,12 @@ describe('unlock time in the school time zone (AUTH-TC-157)', () => {
     expect(row.lockedUntil).toEqual(new Date('2026-12-01T05:15:01.000Z'));
   });
 
-  test('platform portal (no school): the unlock time is shown in UTC (assumed until AUTH-009)', async () => {
+  test('platform portal (no school): the unlock time is shown in Asia/Kolkata (developer, AUTH-009)', async () => {
     row.failedLoginCount = 4;
     const onPortal = { kind: 'platform', school: null };
     const error = await attempt({ now: T0, onPortal }).catch((e) => e);
-    expect(error.details.unlockTime).toBe('5:15 AM');
+    // 05:15 UTC = 10:45 AM in Asia/Kolkata (UTC+05:30).
+    expect(error.details.unlockTime).toBe('10:45 AM');
     expect(repository.recordAuthEvent).toHaveBeenLastCalledWith(
       expect.objectContaining({ eventType: 'account_locked', schoolId: null }),
     );

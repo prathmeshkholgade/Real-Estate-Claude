@@ -10,3 +10,7 @@ export const PLATFORM_LABEL = 'admin';
 
 // Host labels that are never a school.
 export const RESERVED_SLUGS = Object.freeze([PLATFORM_LABEL, 'www', 'api']);
+
+// The time zone of times shown on the platform portal (no school), for example the unlock time of
+// a locked super admin (developer, 2026-12-02, AUTH-009).
+export const PLATFORM_TIME_ZONE = 'Asia/Kolkata';

@@ -395,7 +395,7 @@ describe("the token's school must be the host's school (AUTH-TC-308)", () => {
   });
 });
 
-describe('GET /api/auth/me on a host that is not an active school: 404 like the other auth routes (AUTH-TC-324)', () => {
+describe('GET /api/auth/me on a host that is neither an active school nor the platform: 404 like the other auth routes (AUTH-TC-324; a school token on the platform host is 401, platform.routes.test.js)', () => {
   const SCHOOL_NOT_FOUND = {
     success: false,
     error: { code: 'SCHOOL_NOT_FOUND', message: authMessages.errors.schoolNotFound },
@@ -405,7 +405,7 @@ describe('GET /api/auth/me on a host that is not an active school: 404 like the 
 
   test.each([
     ['an unknown school', () => `tc-authz-nowhere-${stamp}.${env.APP_BASE_DOMAIN}`],
-    ['the platform portal', () => `admin.${env.APP_BASE_DOMAIN}`],
+    ['another domain', () => 'example.org'],
   ])('%s -> 404 SCHOOL_NOT_FOUND, also with a valid token', async (_name, hostFn) => {
     const user = await makeAccount(schoolA, ['teacher']);
     const { accessToken } = await login(user);
