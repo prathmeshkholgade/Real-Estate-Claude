@@ -6,8 +6,15 @@
 //   E2E_STAFF           signs in with its email (success journey only)
 //   E2E_STAFF_BY_ID     signs in with its staff ID (success journey only)
 //   E2E_STAFF_FAILURES  wrong passwords, server validation and the Loading state only, so the
-//                       failed attempts it collects (and AUTH-003's lockout of it) never touch the
-//                       accounts the success journeys sign in with.
+//                       failed attempts it collects never touch the accounts the success journeys
+//                       sign in with (it stays below the lock threshold in a run).
+//   E2E_STAFF_LOCKOUT   AUTH-003's lockout journey only: locked by wrong passwords in every run.
+// Every run of e2e/global-setup.js deletes and re-inserts these rows, so each run starts with no
+// failed attempts and no lock (failed_login_count 0, locked_until NULL, the column defaults).
+// Within a run, the tests that send wrong passwords (FAILURES, LOCKOUT) also call
+// resetLockState() from e2e/fixtures/accountLock.js (fixtures/reset-account-lock.cjs, *_test only)
+// at the start of every attempt, so a retried attempt (CI retries: 2) never starts with the
+// failed attempts or the lock of an earlier one.
 // The sample seeder's own passwords come from SEED_DEV_PASSWORD in backend/.env, which the e2e
 // tests do not read, so they use these accounts instead. Synthetic data; the passwords are fixture
 // values, not secrets, and exist only in the *_test database.
@@ -39,7 +46,14 @@ const E2E_STAFF_FAILURES = Object.freeze({
   staffId: 'GIS-E2E-0003',
   password: 'E2eFailures2026',
 });
-const ACCOUNTS = [E2E_STAFF, E2E_STAFF_BY_ID, E2E_STAFF_FAILURES];
+const E2E_STAFF_LOCKOUT = Object.freeze({
+  roleCode: 'teacher',
+  fullName: 'E2E Lockout Teacher',
+  email: 'e2e.lockout@greenfield.example',
+  staffId: 'GIS-E2E-0004',
+  password: 'E2eLockout2026',
+});
+const ACCOUNTS = [E2E_STAFF, E2E_STAFF_BY_ID, E2E_STAFF_FAILURES, E2E_STAFF_LOCKOUT];
 
 const assertTestDb = (queryInterface) =>
   assertSampleTarget(queryInterface.sequelize.config.database, {
@@ -51,6 +65,7 @@ module.exports = {
   E2E_STAFF,
   E2E_STAFF_BY_ID,
   E2E_STAFF_FAILURES,
+  E2E_STAFF_LOCKOUT,
 
   async up(queryInterface) {
     assertTestDb(queryInterface);

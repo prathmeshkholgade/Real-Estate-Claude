@@ -1,14 +1,15 @@
 import crypto from 'node:crypto';
-import { toIdentifierLookup } from '@real-estate/shared';
+import { authMessages, formatMessage, toIdentifierLookup } from '@real-estate/shared';
 import { env } from '../../config/env.js';
 import { AppError } from '../../utils/AppError.js';
 import { hashPassword, verifyPassword } from '../../utils/password.js';
+import { formatClockTime } from '../../utils/time.js';
 import * as repository from './auth.repository.js';
 
 // The ONE place that checks a password at login (AUTH-002 acceptance criterion 1). Every password
 // login calls verifyCredentials: the school portal now (auth.service.js login), the platform
 // portal in AUTH-009 (same call with portal.kind 'platform': lookup on school_key 0, events with
-// school_id NULL). AUTH-003 adds the lockout inside it (marked below), so no caller changes.
+// school_id NULL). The lockout (AUTH-003) lives inside it, so no caller changes.
 //
 // It only answers "is this the right password for an account found on this portal?". What happens
 // next (disabled, not staff, no mobile, two-step, sign in) is decided by the caller, and only after
@@ -19,57 +20,197 @@ import * as repository from './auth.repository.js';
 // slower; same cost factor as real hashes (utils/password.js).
 const dummyHashPromise = hashPassword(crypto.randomBytes(32).toString('hex'));
 
+// The lockout settings (AUTH-BR-08): env values, never code constants. Tests pass others.
+const envLockSettings = () => ({
+  threshold: env.AUTH_LOCK_THRESHOLD,
+  lockMinutes: env.AUTH_LOCK_MINUTES,
+});
+
 // 401 INVALID_CREDENTIALS with the values of the alert's second line (README "Error codes").
-export const invalidCredentialsError = () =>
+export const invalidCredentialsError = (lockSettings = envLockSettings()) =>
   new AppError('INVALID_CREDENTIALS', {
-    details: { threshold: env.AUTH_LOCK_THRESHOLD, lockMinutes: env.AUTH_LOCK_MINUTES },
+    details: { threshold: lockSettings.threshold, lockMinutes: lockSettings.lockMinutes },
   });
 
-// The school key of the lookup and the school of the events, from the portal (DEC-002).
+/**
+ * 423 ACCOUNT_LOCKED (README "Error codes"): the message is the shared alerts.lockedText, filled;
+ * details = { unlockAt (ISO UTC), unlockTime (in the school's time zone, "10:45 AM"), lockMinutes,
+ * threshold }. On the platform portal (no school) the time is shown in UTC (assumed until AUTH-009).
+ */
+export const accountLockedError = ({ lockedUntil, timeZone, lockSettings = envLockSettings() }) => {
+  const unlockTime = formatClockTime(lockedUntil, timeZone, { roundUp: true });
+  return new AppError('ACCOUNT_LOCKED', {
+    message: formatMessage(authMessages.alerts.lockedText, {
+      count: lockSettings.threshold,
+      time: unlockTime,
+    }),
+    details: {
+      unlockAt: new Date(lockedUntil).toISOString(),
+      unlockTime,
+      lockMinutes: lockSettings.lockMinutes,
+      threshold: lockSettings.threshold,
+    },
+  });
+};
+
+// The school key of the lookup, the school of the events and the time zone of the unlock time,
+// from the portal (DEC-002).
 const portalScope = (portal) => {
   if (portal?.kind === 'school' && portal.school) {
-    return { schoolKey: portal.school.id, eventSchoolId: portal.school.id };
+    return {
+      schoolKey: portal.school.id,
+      eventSchoolId: portal.school.id,
+      timeZone: portal.school.timeZone,
+    };
   }
-  if (portal?.kind === 'platform') return { schoolKey: 0, eventSchoolId: null };
+  if (portal?.kind === 'platform') return { schoolKey: 0, eventSchoolId: null, timeZone: 'UTC' };
   throw new TypeError('verifyCredentials: needs a school or platform portal');
 };
 
+const isLocked = (lockedUntil, now) =>
+  lockedUntil != null && new Date(lockedUntil).getTime() > now.getTime();
+
+// The lock end: now + lockMinutes, rounded UP to a whole second, because users.locked_until is a
+// DATETIME without fractions (MySQL would round it), so the stored value equals details.unlockAt.
+const lockEnd = (now, lockMinutes) =>
+  new Date(Math.ceil((now.getTime() + lockMinutes * 60_000) / 1000) * 1000);
+
+// Decisions that repository.updateLockState applies to the account row it has just locked
+// (SELECT ... FOR UPDATE). Pure: (row | null) -> { changes?, events, outcome }; outcome is
+// { lockedUntil } or { gone: true }. `clock()` is read here, after bcrypt and the row lock, so the
+// lock end is not short and an expired lock is never reported (review fix 4).
+// A row that is locked by now (a parallel request locked it after our lookup) changes nothing and
+// answers 423, like any attempt during the lock (AUTH-BR-10). No row (an unknown identifier, or an
+// account deleted after the lookup): only `login_failed` without an account, then 401.
+const refusedLocked = (row, event) => ({
+  events: [event('login_refused_locked')],
+  outcome: { lockedUntil: row.lockedUntil },
+});
+const noAccount = (event) => ({
+  events: [event('login_failed', { userId: null })],
+  outcome: { gone: true },
+});
+
+const onWrongPassword =
+  ({ clock, lockSettings, event }) =>
+  (row) => {
+    if (!row) return noAccount(event);
+    const now = clock();
+    if (isLocked(row.lockedUntil, now)) return refusedLocked(row, event);
+    const count = row.failedLoginCount + 1;
+    if (count >= lockSettings.threshold) {
+      // db.md users.failed_login_count: on the threshold, set locked_until and reset the count to 0.
+      const lockedUntil = lockEnd(now, lockSettings.lockMinutes);
+      return {
+        changes: { failedLoginCount: 0, lockedUntil },
+        events: [event('login_failed'), event('account_locked')],
+        outcome: { lockedUntil },
+      };
+    }
+    // An expired lock is cleared together with the new count.
+    return {
+      changes: { failedLoginCount: count, lockedUntil: null },
+      events: [event('login_failed')],
+      outcome: { lockedUntil: null },
+    };
+  };
+
+const onRightPassword =
+  ({ clock, event }) =>
+  (row) => {
+    if (!row) return noAccount(event);
+    if (isLocked(row.lockedUntil, clock())) return refusedLocked(row, event);
+    // AUTH-BR-09: a correct login resets the count and clears an expired lock; nothing is written
+    // when there is nothing to reset.
+    const dirty = row.failedLoginCount !== 0 || row.lockedUntil != null;
+    return {
+      changes: dirty ? { failedLoginCount: 0, lockedUntil: null } : undefined,
+      events: [],
+      outcome: { lockedUntil: null },
+    };
+  };
+
 /**
- * verifyCredentials({ portal, identifier, password, context: { ip, userAgent } })
- * -> the account (without its password hash):
+ * verifyCredentials({ portal, identifier, password, context: { ip, userAgent }, now?, clock?,
+ *                     lockSettings? })
+ * -> the account (without its password hash and lockout counters):
  *    { id, schoolId, fullName, email, staffId, mobile, status, roles: [code], ... }
  * Throws 401 INVALID_CREDENTIALS, the same error and message for: unknown identifier, wrong
  * password, an account without a password yet (invitation pending, AUTH-BR-38), an account of
- * another school or a super admin on a school portal (both simply not found there). Each failure
- * records `login_failed` (with the account when one was found). `identifier` is the value
- * normalized by loginSchema; it is never stored or logged.
+ * another school or a super admin on a school portal (both simply not found there), an account
+ * deleted during the attempt. Each failure records `login_failed` (with the account when one was
+ * found). `identifier` is the value normalized by loginSchema; it is never stored or logged.
+ *
+ * Lockout (AUTH-003, AUTH-BR-08..10), here so it covers every password login:
+ * - a locked account (locked_until > now) gets 423 ACCOUNT_LOCKED before bcrypt, even with the
+ *   right password; `login_refused_locked` is recorded and the lock does not move;
+ * - a wrong password of a found account adds 1 to failed_login_count; the threshold-th one sets
+ *   locked_until = now + lockMinutes (count back to 0), records `login_failed` + `account_locked`
+ *   and answers 423;
+ * - the right password resets the count. An unknown identifier changes no account, but runs the
+ *   same transaction (userId null), so its timing matches a known account's (AUTH-BR-04).
+ * The counters are written by repository.updateLockState in one transaction that locks the users
+ * row first (LOCK ORDER in auth.repository.js), so parallel attempts are counted one by one.
+ * Time: `now` (a fixed Date) or `clock` (a function) for tests; by default every read is a fresh
+ * `new Date()`. `lockSettings` ({ threshold, lockMinutes }) defaults to env. Wrong two-step codes
+ * never come here (AUTH-BR-11).
  */
-export const verifyCredentials = async ({ portal, identifier, password, context = {} }) => {
-  const { schoolKey, eventSchoolId } = portalScope(portal);
+export const verifyCredentials = async ({
+  portal,
+  identifier,
+  password,
+  context = {},
+  now,
+  clock = now ? () => now : () => new Date(),
+  lockSettings = envLockSettings(),
+}) => {
+  const { schoolKey, eventSchoolId, timeZone } = portalScope(portal);
   const account = await repository.findAccountForLogin(schoolKey, toIdentifierLookup(identifier));
 
-  // AUTH-003 slots in here: if the account is locked, record `login_refused_locked` and throw
-  // 423 ACCOUNT_LOCKED before the password is compared (AUTH-BR-10).
+  const event = (eventType, { userId = account?.id ?? null } = {}) => ({
+    eventType,
+    userId,
+    schoolId: eventSchoolId,
+    ip: context.ip,
+    userAgent: context.userAgent,
+  });
+  const lockedError = (lockedUntil) => accountLockedError({ lockedUntil, timeZone, lockSettings });
+
+  // AUTH-BR-10: during the lock nothing is compared or counted. Skipping bcrypt reveals nothing
+  // more than the 423 itself does (only a found account can be locked; accepted risk, README
+  // AUTH-BR-04 note).
+  if (account && isLocked(account.lockedUntil, clock())) {
+    await repository.recordAuthEvent(event('login_refused_locked'));
+    throw lockedError(account.lockedUntil);
+  }
 
   const hash = account?.passwordHash ?? (await dummyHashPromise);
   const passwordMatches = await verifyPassword(password, hash);
 
   if (!account || !account.passwordHash || !passwordMatches) {
-    // AUTH-003 slots in here: count the wrong password of a found account and lock it at the
-    // threshold (AUTH-BR-08); a correct password resets the count (AUTH-BR-09, below).
-    await repository.recordAuthEvent({
-      eventType: 'login_failed',
-      userId: account?.id ?? null,
-      schoolId: eventSchoolId,
-      ip: context.ip,
-      userAgent: context.userAgent,
-    });
-    throw invalidCredentialsError();
+    // Unknown identifier: the same transaction without an account (AUTH-BR-04, AUTH-TC-176/179).
+    // Assumed: an account without a password yet counts like any wrong password.
+    const outcome = await repository.updateLockState(
+      account?.id ?? null,
+      onWrongPassword({ clock, lockSettings, event }),
+    );
+    if (outcome.lockedUntil) throw lockedError(outcome.lockedUntil);
+    throw invalidCredentialsError(lockSettings);
+  }
+
+  // Right password. Nothing to reset (count 0, no lock in the lookup): no transaction (review
+  // fix 6). Accepted tiny race: if `threshold` parallel wrong passwords commit a lock between our
+  // lookup and now, this one attempt still signs in; with something to reset, the transaction
+  // re-checks the lock under the row lock and answers 423.
+  if (account.failedLoginCount !== 0 || account.lockedUntil != null) {
+    const outcome = await repository.updateLockState(account.id, onRightPassword({ clock, event }));
+    if (outcome.gone) throw invalidCredentialsError(lockSettings);
+    if (outcome.lockedUntil) throw lockedError(outcome.lockedUntil);
   }
 
   // Roles only now, after the right password: before bcrypt a known and an unknown identifier
   // cost the same single lookup (AUTH-BR-04, AUTH-TC-146).
   const roles = await repository.findRoleCodes(account.id);
-  const { passwordHash: _hash, ...user } = account;
+  const { passwordHash: _hash, failedLoginCount: _count, lockedUntil: _lock, ...user } = account;
   return { ...user, roles };
 };

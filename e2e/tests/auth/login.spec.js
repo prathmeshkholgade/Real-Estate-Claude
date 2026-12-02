@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { test, expect } from '@playwright/test';
 import { authMessages, ERROR_CODES, formatMessage } from '@real-estate/shared';
 import { LoginPage } from '../../pages/auth/LoginPage.page.js';
+import { resetLockState } from '../../fixtures/accountLock.js';
 
 const require = createRequire(import.meta.url);
 const {
@@ -107,6 +108,8 @@ test.describe('AUTH-002 sign in on /login', () => {
   test('a wrong password shows the shared INVALID_CREDENTIALS alert, with no refresh call', async ({
     page,
   }) => {
+    // FAILURES collects wrong passwords: every attempt (a CI retry too) starts below the lock.
+    resetLockState(FAILURES);
     const refresh = countRequests(page, '/api/auth/refresh');
     const login = await openLogin(page);
     const response = page.waitForResponse((r) => new URL(r.url()).pathname === LOGIN_PATH);
@@ -157,6 +160,7 @@ test.describe('AUTH-002 sign in on /login', () => {
   test('server validation parity: the API 422 fields are shown with the same shared text', async ({
     page,
   }) => {
+    resetLockState(FAILURES);
     const login = await openLogin(page);
     // Bypass the client check: valid input in the form, an invalid body to the real API.
     await page.route(`**${LOGIN_PATH}`, (route) =>
@@ -186,6 +190,7 @@ test.describe('AUTH-002 sign in on /login', () => {
   test('Loading: fields, checkbox and Forgot password are disabled while signing in', async ({
     page,
   }) => {
+    resetLockState(FAILURES);
     const login = await openLogin(page);
     let release;
     const held = new Promise((resolve) => {

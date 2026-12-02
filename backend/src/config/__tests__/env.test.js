@@ -44,6 +44,17 @@ describe('env schema: auth settings (AUTH-TC-059)', () => {
     ]);
   });
 
+  test('lock settings have upper bounds: threshold at most 20, minutes at most 1440 (AUTH-TC-178)', () => {
+    expect(
+      validateEnv({ ...base, AUTH_LOCK_THRESHOLD: '20', AUTH_LOCK_MINUTES: '1440' }).value,
+    ).toMatchObject({ AUTH_LOCK_THRESHOLD: 20, AUTH_LOCK_MINUTES: 1440 });
+    expect(problems({ ...base, AUTH_LOCK_THRESHOLD: '21', AUTH_LOCK_MINUTES: '1441' })).toEqual([
+      'AUTH_LOCK_THRESHOLD',
+      'AUTH_LOCK_MINUTES',
+    ]);
+    expect(problems({ ...base, AUTH_LOCK_THRESHOLD: '256' })).toEqual(['AUTH_LOCK_THRESHOLD']);
+  });
+
   test('TWO_STEP_CODE_SECRET is required outside tests, at least 32 characters', () => {
     const { TWO_STEP_CODE_SECRET: _omit, ...withoutSecret } = base;
     expect(problems(withoutSecret)).toEqual(['TWO_STEP_CODE_SECRET']);

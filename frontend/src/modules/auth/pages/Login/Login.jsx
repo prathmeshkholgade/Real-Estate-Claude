@@ -30,6 +30,17 @@ import styles from './Login.module.css';
 // goes to the first of them that has one.
 const LOGIN_FIELDS = Object.freeze(['identifier', 'password', 'keepLoggedIn']);
 
+// setTimeout fires at once above 2^31 - 1 ms: a longer wait is split into steps.
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+
+// The identifier as the shared schema sends it (trimmed, email lower-cased, staff ID upper-cased),
+// or null when it is not a valid identifier. Used to tell whether the locked account was changed.
+const identifierSchema = loginSchema.extract('identifier');
+const normalizedIdentifier = (raw) => {
+  const { error, value } = identifierSchema.validate(raw, VALIDATION_OPTIONS);
+  return error ? null : value;
+};
+
 /**
  * AD-LOG-01 Login / Default (Figma 263:2), route /login.
  * Branding comes from GET /api/schools/current/branding, asked again on every visit. While it
@@ -49,6 +60,19 @@ const LOGIN_FIELDS = Object.freeze(['identifier', 'password', 'keepLoggedIn']);
  *   error.message unchanged (+ the second line for INVALID_CREDENTIALS, loginAlertOf).
  * - Loading (Figma 263:114): while the request runs, the fields, the toggle, the checkbox and
  *   Forgot password are disabled and Log in shows its spinner.
+ * - Locked (Figma 289:15283, AUTH-003): a 423 ACCOUNT_LOCKED shows the error alert with the shared
+ *   lockedTitle (details.lockMinutes) and the API's error.message unchanged as its body (the
+ *   unlock time is already in it, in the school's time zone). Password, its toggle and Log in are
+ *   disabled; Email or staff ID, Keep me logged in and Forgot password stay active (as in Figma).
+ *   The focus moves to Email or staff ID (the clicked Log in is disabled); Enter or any other
+ *   submit sends nothing while locked. The locked state ends, and the page is back to Default:
+ *   - when the lock time has passed, measured in server time (authApi lockWaitMsOf: unlockAt
+ *     minus the response's Date header, or lockMinutes without it; at least 1 s), counted from
+ *     when the 423 arrived, so a wrong browser clock does not matter;
+ *   - or when the identifier becomes another account: its normalized value (shared schema)
+ *     differs from the one submitted. The same value typed again or re-filled keeps the lock.
+ *   (Both assumed, Figma has no rule for it.) Without a wait (no unlockAt, Date or lockMinutes)
+ *   only the identifier ends it.
  * - signed_in: the token and user are in the auth slice (authApi); Home opens (AUTH-Q-003).
  * - two_step_required (admin roles): nothing is stored and the page stays on /login. TEMPORARY:
  *   AUTH-004 adds the challenge and the /login/verify screen.
@@ -61,6 +85,8 @@ export default function Login() {
   const navigate = useNavigate();
   const [alert, setAlert] = useState(null);
   const [schoolMissing, setSchoolMissing] = useState(false);
+  const locked = Boolean(alert?.locked);
+  const lockUntil = alert?.locked?.until ?? null;
   // The field to focus after a server 422; cleared when the next submit starts.
   const [focusField, setFocusField] = useState(null);
   const {
@@ -79,6 +105,19 @@ export default function Login() {
   useEffect(() => {
     if (!isSubmitting && focusField) setFocus(focusField);
   }, [isSubmitting, focusField, setFocus]);
+
+  // Locked: back to Default when the lock time has passed (locked.until is on this browser's
+  // clock, computed from server time in authApi). A wait longer than setTimeout allows re-arms.
+  const [lockTick, setLockTick] = useState(0);
+  useEffect(() => {
+    if (lockUntil == null) return undefined;
+    const wait = lockUntil - Date.now();
+    const timer = setTimeout(
+      () => (wait > MAX_TIMEOUT_MS ? setLockTick((n) => n + 1) : setAlert(null)),
+      Math.max(0, Math.min(wait, MAX_TIMEOUT_MS)),
+    );
+    return () => clearTimeout(timer);
+  }, [lockUntil, lockTick]);
 
   if (schoolMissing || isSchoolNotFound(error)) return <NotFound />;
 
@@ -103,10 +142,26 @@ export default function Login() {
       }
       // No message belongs to a field of this form (no fields, or only unknown keys): the
       // form-level message goes into the alert (+ the INVALID_CREDENTIALS second line).
-      setAlert({ ...loginAlertOf(loginError), title: formMessage });
+      // The Locked alert keeps its own title (shared lockedTitle) and body (error.message).
+      const loginAlert = loginAlertOf(loginError);
+      if (loginAlert.locked) {
+        // Remember which account is locked; the focus goes to the identifier once settled.
+        setAlert({
+          ...loginAlert,
+          locked: { ...loginAlert.locked, identifier: values.identifier },
+        });
+        setFocusField('identifier');
+        return;
+      }
+      setAlert({ ...loginAlert, title: formMessage });
     }
   };
   const onSubmit = (event) => {
+    // Locked: Enter in a field (or any other submit) sends nothing; Log in is disabled anyway.
+    if (locked) {
+      event.preventDefault();
+      return undefined;
+    }
     setFocusField(null);
     return handleSubmit(submit, () => setAlert(null))(event);
   };
@@ -146,12 +201,20 @@ export default function Login() {
           spellCheck={false}
           disabled={busy}
           error={errors.identifier?.message}
-          {...register('identifier')}
+          {...register('identifier', {
+            // Another identifier is another account: the Locked state ends (see above).
+            onChange: (event) => {
+              const typed = normalizedIdentifier(event.target.value);
+              setAlert((current) =>
+                current?.locked && typed !== current.locked.identifier ? null : current,
+              );
+            },
+          })}
         />
         <PasswordInput
           label="Password"
           autoComplete="current-password"
-          disabled={busy}
+          disabled={busy || locked}
           error={errors.password?.message}
           {...register('password')}
         />
@@ -167,7 +230,7 @@ export default function Login() {
             Forgot password?
           </TertiaryButton>
         </div>
-        <PrimaryButton type="submit" size="L" fullWidth loading={busy}>
+        <PrimaryButton type="submit" size="L" fullWidth loading={busy} disabled={locked}>
           Log in
         </PrimaryButton>
         <p className={styles.securityNote}>Protected by two-step verification for admin roles.</p>

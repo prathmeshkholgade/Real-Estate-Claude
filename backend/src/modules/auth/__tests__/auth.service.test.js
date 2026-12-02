@@ -9,6 +9,7 @@ const repository = {
   recordAuthEvent: jest.fn(),
   createSignIn: jest.fn(),
   findPermissionCodes: jest.fn(),
+  updateLockState: jest.fn(),
 };
 const password = { hashPassword: jest.fn(), verifyPassword: jest.fn() };
 
@@ -60,6 +61,15 @@ beforeEach(() => {
   for (const fn of [...Object.values(repository), password.verifyPassword]) fn.mockReset();
   repository.findPermissionCodes.mockResolvedValue(['students.view']);
   repository.createSignIn.mockResolvedValue({ signInSessionId: 1 });
+  // The lockout transaction (AUTH-003) on an unlocked account with no wrong passwords (null: an
+  // unknown identifier): its events go to recordAuthEvent like the real repository's (lockout
+  // itself: lockout.service.test.js).
+  repository.updateLockState.mockImplementation(async (userId, decide) => {
+    const row = userId == null ? null : { id: userId, failedLoginCount: 0, lockedUntil: null };
+    const { events = [], outcome } = decide(row);
+    for (const event of events) await repository.recordAuthEvent(event);
+    return outcome;
+  });
 });
 
 describe('verifyCredentials: the one password check (AUTH-TC-122)', () => {

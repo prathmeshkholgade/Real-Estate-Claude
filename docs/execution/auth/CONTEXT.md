@@ -1,0 +1,49 @@
+# auth: context pack for agents
+
+Read this first; open the full docs only for the detail you need. Updated after every ticket (last: 2026-12-02, AUTH-003 done; next AUTH-004).
+
+## Boundaries
+- Folder `real-estate-claude-auth`, branch `feature/auth` only. Agents never commit or push (the lead does). No sub-agents, no worktrees.
+- DB writes only on `real_estate_claude_auth_test` (Jest and the e2e global setup do this). Never read, print or edit `backend/.env`.
+- No migration change without the developer (stop and report). No `shared/` schema change without reporting it. No invented UI copy: every message comes from `@real-estate/shared`.
+- An undecided business rule, contract or permission: stop and report the question.
+
+## Where things are
+| Area | Path | Notes |
+| ---- | ---- | ----- |
+| Spec, rules, contract | `docs/modules/auth/README.md` (AUTH-BR-01..38, "Interfaces") | The contract is binding |
+| DB | `docs/modules/auth/db.md` ("Rules for services", "Notes for stage 4"), migration `backend/src/migrations/20261130120000-create-auth-schema.cjs` | 12 tables, CHECKs, 9 triggers |
+| Figma | `docs/modules/auth/figma.md` | file key `xDYOVupqR2rj80pAQUKnfS`; AD-LOG-01 (Login), AD-LOG-02 (Two-step) |
+| Shared | `shared/src/schemas/auth.schema.js`, `messages/auth.messages.js` (`alerts`, `errors`), `errors/codes.js`, `constants/auth.js` (`ROLE_CODES`, `TWO_STEP_ROLE_CODES`, `AUTH_RULES`, event types), `limits.js`, `validation/joi.js`, `messages/format.js` (`formatMessage`) | One Joi instance |
+| Backend auth | `backend/src/modules/auth/`: `auth.routes/controller/service/repository.js`, `credentials.service.js` (`verifyCredentials`: the ONLY password check, holds lockout), `portal.middleware.js` (`resolvePortal`, `requireSchoolPortal`), `portal.constants.js`, `schools.*` (branding), `auth.senders.js` (log-only SMS/email), `auth.dbErrors.js` (`mapAuthDbError`) | Flat layout, layering routes → controller → service → repository |
+| Backend shared | `middlewares/` (`validate`, `authenticate`, `rateLimiter` `authLimiter`/`createRateLimiter`, `errorHandler`), `utils/` (`jwt.js`, `cookies.js`, `password.js`, `time.js` `formatClockTime`, `logger.js` `serializeError`, `AppError`) | |
+| Frontend | `frontend/src/modules/auth/` (`api/authApi.js`, `store/authSlice.js`, `pages/Login/`, `components/SchoolBrand/`), `components/ui/` (AuthLayout/AuthCard, BrandLogo, TextInput, PasswordInput, Checkbox, Primary/TertiaryButton, Alert), `services/api/baseApi.js` (refresh only for token-sent requests; `NO_REFRESH_PATHS`), `styles/tokens.css` | Token and user only in Redux memory |
+| E2E | `e2e/global-setup.js`, `e2e/fixtures/` (`portal.js`, `reset-greenfield-activity.cjs` resets every fixture school, `seeders/`), `e2e/pages/auth/LoginPage.page.js`, `e2e/tests/auth/*.spec.js` (+ `-snapshots`) | API webServer never reused |
+| Tracking | `docs/execution/auth/` board `README.md`, `STATUS.md`, `TEST-CASES.md` (last row AUTH-TC-188), `tickets/`, `screenshots/` | |
+
+## Conventions
+- Routes: `authLimiter` → `resolvePortal` → `requireSchoolPortal` (or platform check) → `validate({ body })` → controller. The school comes from the host, never the body.
+- Errors: `throw new AppError(CODE, { message?, fields?, details? })`; filled messages via `formatMessage`; DB errors via `mapAuthDbError`.
+- Transactions: **lock the `users` row first** (`SELECT … FOR UPDATE` or `UPDATE users` first), then inserts (sessions, tokens, challenges, events). This prevents the FK shared-lock deadlock (AUTH-TC-145).
+- Security events: `auth_events` with school, user when known, IP (`req.ip`), user agent; never passwords, codes, tokens or the typed identifier.
+- SMS codes and links go only to the server log outside production (log senders); production refuses to start with them.
+- Tests: test-first; Jest integration tests create their own `tc-` schools and accounts and clean up; never rely on Greenfield in Jest. Inject clocks and settings (`now`, `lockSettings`) instead of waiting.
+- Frontend: react-hook-form + `joiResolver(schema, VALIDATION_OPTIONS)`; `applyServerErrors` for 422 fields (unmatched fields go to the alert); alerts show `error.message` unchanged; focus the first errored field after submit settles.
+
+## Decisions and assumptions so far
+- Branding route `GET /api/schools/current/branding`; `logoUrl` is null until uploads are served; school colour not applied (Figma fixed navy).
+- `TRUST_PROXY` off by default; a proxy must overwrite Host/X-Forwarded-Host. `DEFAULT_SCHOOL_SLUG` only outside production.
+- Login (AUTH-002): same 401 for unknown/wrong/no-password/other school/super admin; refusals (disabled, not staff, no mobile) only after the right password; dummy bcrypt for unknown accounts; roles loaded after the password matches. Admin roles stop at `two_step_required` (no session, no token) until AUTH-004 fills `challengeToken`, `codeExpiresAt`, `resendAvailableAt`, `triesLeft`.
+- Lockout (AUTH-003): inside `verifyCredentials`; 5th wrong → 423 with `details { unlockAt, unlockTime, lockMinutes, threshold }`; unlock time in the school's zone rounded up to the minute; no bcrypt during the lock; disabled and password-less accounts lock too; platform portal time in UTC until AUTH-009; invalid/missing school zone falls back to UTC; settings bounded (threshold 1–20, minutes 1–1440); unknown identifiers run the same transaction shape as wrong passwords (timing); right password with nothing to reset skips the lock transaction. Frontend unlocks after `unlockAt` measured against the response `Date` header (fallback `lockMinutes`), or when the normalized identifier changes; Enter is blocked and focus goes to the identifier while locked.
+- Sessions: 12 h browser-session cookie, or 30 days with "Keep me logged in"; cookie `refresh_token`, httpOnly, `SameSite=Strict`, path `/api/auth`.
+
+## Test helpers and accounts
+- Backend: `backend/src/test/` (global setup migrates the `_test` DB, `testEnv.js` sets `AUTH_RATE_LIMIT_MAX=10000`); `createApp({ trustProxy })`; `createAuthRouter({ limiter })`.
+- E2E servers: API 5110, web 5274 (`.env.worktree` ports). Greenfield is the default school; `e2e-no-session` has no academic session.
+- E2E Greenfield accounts (`e2e/fixtures/seeders/20261201130000-e2e-greenfield-staff.cjs`), one per journey: `E2E_STAFF` (teacher, email success), `E2E_STAFF_BY_ID` (office staff, staff-ID success), `E2E_STAFF_FAILURES` (wrong passwords, server parity, Loading), `E2E_STAFF_LOCKOUT` (lockout only). Tests that change lock state call `resetLockState()` (`e2e/fixtures/accountLock.js`) first, so CI retries start clean. Add a new account for each new journey that changes account state (two-step, refresh, logout).
+
+## Known gotchas
+See `docs/execution/wiki/gotchas.md`. Most relevant: DATETIME has whole seconds; Windows CRLF vs Prettier (format only your own files); baselines are `-chromium-win32`; only one agent runs integration/e2e tests against the `_test` DB at a time; e2e global setup must delete fixture rows' activity before undoing seeders.
+
+## Process per ticket (faster flow, approved 2026-12-02)
+Backend pass (developer: `/implement`, `/tdd`, `/express-module`, `/jest-testing`) → frontend + e2e pass (ui-implementer: `/figma-to-module`, `/playwright-e2e`; only the ticket's own specs once) → qa-reviewer and `/code-review` in parallel (read-only) → fixes by the building agent → full e2e twice → `npm run check` → TEST-CASES, ticket Verification, STATUS, board, this file → commit `feat(auth): AUTH-00X <title>` and push.

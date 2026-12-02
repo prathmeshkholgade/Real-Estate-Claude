@@ -1,6 +1,6 @@
 # auth: status
 
-Last updated: 2026-12-01 (AUTH-002 done)
+Last updated: 2026-12-02 (AUTH-003 done)
 
 ## Now
 
@@ -21,7 +21,8 @@ Last updated: 2026-12-01 (AUTH-002 done)
 
 ## Next actions
 
-- Next ticket: AUTH-003 (lock the account after 5 wrong passwords), inside `verifyCredentials`, keeping the lock-the-user-row-first order.
+- AUTH-003 done 2026-12-02: lockout inside `verifyCredentials` (5 wrong → 423 with the unlock time in the school's zone, UTC fallback; settings 1–20 attempts / 1–1440 minutes; users row locked first; unknown identifiers do the same DB work), AD-LOG-01 Locked state (server-time unlock, focus, Enter blocked), e2e lockout journey with per-attempt lock reset. Both reviews ran in parallel (faster flow); all findings fixed. Tests AUTH-TC-153..188.
+- Next ticket: AUTH-004 (two-step SMS code for admin roles), completing the temporary `two_step_required` body from AUTH-002.
 - Open design questions in figma.md (school colour theming, eye-off icon, branding failed state, description missing) and AUTH-Q-002, AUTH-Q-004.
 - Services must follow "Rules for services" in db.md (the school comes from the host; token lookups check the school; the inviter may create accounts), with tests. Map the trigger errors (`trg_*`) like the constraint names. Also apply "Notes for stage 4" in db.md (SMS stub outside production, email rule order).
 

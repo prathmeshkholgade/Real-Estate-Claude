@@ -84,11 +84,53 @@ export const recordAuthEvent = (
   );
 
 /**
+ * The lockout counters of one account (AUTH-003, AUTH-BR-08..10), in one transaction:
+ * 1. SELECT failed_login_count, locked_until ... FOR UPDATE: the exclusive lock on the users row
+ *    FIRST (LOCK ORDER below), so parallel attempts of one account queue here and each one sees the
+ *    count the previous one committed (no lost update, no deadlock with the event inserts);
+ * 2. decide(row) -> { changes?, events, outcome } (pure, from credentials.service.js);
+ * 3. UPDATE users with `changes` (if any), then INSERT each event, in the same transaction.
+ * -> outcome.
+ *
+ * userId null (an unknown identifier, AUTH-BR-04): the same transaction with the same number of
+ * statements, without touching any account: a lock-free SELECT of the id 0 (ids start at 1), a
+ * second lock-free SELECT standing in for the UPDATE, the event insert, COMMIT. A wrong password
+ * of a known account and an unknown identifier therefore cost the same round trips (AUTH-TC-179).
+ * An account deleted after the lookup takes the same path: decide(null).
+ */
+const ATTRIBUTES = ['id', 'failedLoginCount', 'lockedUntil'];
+const NO_ACCOUNT_ID = 0;
+
+export const updateLockState = (userId, decide) =>
+  mapped(() =>
+    sequelize.transaction(async (transaction) => {
+      const row =
+        userId == null
+          ? await User.findByPk(NO_ACCOUNT_ID, { attributes: ATTRIBUTES, transaction, raw: true })
+          : await User.findByPk(userId, {
+              attributes: ATTRIBUTES,
+              lock: transaction.LOCK.UPDATE,
+              transaction,
+              raw: true,
+            });
+      const { changes, events = [], outcome } = decide(row ?? null);
+      if (row && changes) {
+        await User.update(changes, { where: { id: userId }, transaction });
+      } else if (!row) {
+        // Stand-in for the UPDATE (see above); reads nothing.
+        await User.findByPk(NO_ACCOUNT_ID, { attributes: ['id'], transaction, raw: true });
+      }
+      for (const event of events) await recordAuthEvent(event, { transaction });
+      return outcome;
+    }),
+  );
+
+/**
  * Signs an account in, in one transaction: the sign-in session (AUTH-BR-20), its first refresh
  * token (hash only, AUTH-BR-19: refresh = { tokenHash, jti, expiresAt }, never the token itself),
  * last_login_at, and the login_succeeded event. -> { signInSessionId }
  *
- * LOCK ORDER (keep it, also in AUTH-003 when the lockout counters are written here or next to it):
+ * LOCK ORDER (keep it; updateLockState above follows it too):
  * the users row is locked FIRST, by the UPDATE of last_login_at, before any insert. The inserts
  * into sign_in_sessions / refresh_tokens / auth_events take a shared lock on the users row (foreign
  * key check); if the UPDATE came after them, two simultaneous sign-ins of one account would each

@@ -65,8 +65,10 @@ export const envSchema = Joi.object({
     .when('NODE_ENV', { is: 'test', then: Joi.optional(), otherwise: Joi.required() })
     .messages({ 'any.invalid': 'TWO_STEP_CODE_SECRET must differ from both JWT secrets' }),
   // Account lockout (AUTH-BR-08): wrong passwords in a row, and how long the lock lasts.
-  AUTH_LOCK_THRESHOLD: positiveInt(5),
-  AUTH_LOCK_MINUTES: positiveInt(5),
+  // Upper bounds: users.failed_login_count is TINYINT UNSIGNED (max 255); 20 is the policy cap (a
+  // higher threshold would make the lock pointless). The lock lasts at most one day (1440 minutes).
+  AUTH_LOCK_THRESHOLD: positiveInt(5).max(20),
+  AUTH_LOCK_MINUTES: positiveInt(5).max(1440),
   // School from the host (DEC-002): <slug>.<APP_BASE_DOMAIN> is a school portal and
   // admin.<APP_BASE_DOMAIN> the platform portal. DEFAULT_SCHOOL_SLUG is used for a host without a
   // subdomain (plain localhost) in development and tests only; never set it in production.
