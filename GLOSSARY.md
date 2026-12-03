@@ -58,6 +58,46 @@ _Avoid_: employee number, username
 A school year such as 2026–2027, within which students are admitted, placed in classes and promoted.
 _Avoid_: session (alone), term, academic year (in data)
 
+**Grade**:
+A year level a school runs, from Nursery, KG1 and KG2 to Grade 12.
+_Avoid_: class, standard, year
+
+**Section**:
+One group of students within a grade during one academic session, named by a letter, with its own capacity and class teacher.
+_Avoid_: division, batch
+
+**Class**:
+A grade together with a section, written "Grade 7 B".
+_Avoid_: using it for the grade alone
+
+**New admission**:
+A registered student whose admission date has not come yet.
+_Avoid_: draft, pending student
+
+**Admission date**:
+The day a student starts at the school.
+_Avoid_: registration date, joining date
+
+**App access**:
+A guardian's right to use the parent app for one student. At most two guardians of a student have it, and the primary contact is always one of them.
+_Avoid_: app account, login
+
+**Class teacher**:
+The teacher responsible for one section.
+_Avoid_: homeroom teacher, form tutor
+
+**Capacity**:
+The number of seats in a section.
+_Avoid_: size, strength
+
+**Draft**:
+A registration that was saved but not finished. The child is not a student yet and has no admission number.
+_Avoid_: pending student, applicant
+
+**Transfer**:
+A student leaving the school for good on a chosen last day. Moving to another section is a class change, not a transfer.
+_Avoid_: withdrawal, class transfer
+
 ## Access
 
 **Account**:

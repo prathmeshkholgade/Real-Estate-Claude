@@ -30,11 +30,12 @@ Source: Figma file `xDYOVupqR2rj80pAQUKnfS`, page "04 - School Administration".
 
 | Module | Prefix | Figma section | Status |
 | ------ | ------ | ------------- | ------ |
-| auth (authentication + authorization, schools and branding) | AUTH | "Log in flow" (306:23601), AD-LOG-01..02 | Done on `feature/auth` (2026-12-03), not in `testing` yet; 4 screens wait for Figma |
-| students | STU | "Students" (306:23603), AD-STU-01..24 | Planned (after auth is in `testing`) |
-| parents | PAR | "Parents" (306:23604), AD-PAR-01..05 | Planned (after auth is in `testing`) |
+| auth (authentication + authorization, schools and branding) | AUTH | "Log in flow" (306:23601), AD-LOG-01..02 | Done and merged into `testing` (2026-12-03); 4 screens wait for Figma |
+| students | STU | "Students" (306:23603), AD-STU-01..24 | In progress on `feature/students` (stage 1) |
+| classes & sections | – | "Classes & sections" (394:54237), AD-CLS-01..02 | **Next module after students.** A real school cannot go live without it: no other screen creates grades and sections, and students are registered into a section |
+| parents | PAR | "Parents" (306:23604), AD-PAR-01..05 | Planned (its tables are created by students, DEC-006) |
 
-Modules linked in Figma but not planned yet: Dashboard (AD-DSH-01), Classes & sections, Attendance, Homework, Examinations, Results, Transportation, Fees, Documents, Communication, User management, Roles & permissions (screens), School settings, Profile & settings.
+Modules linked in Figma but not planned yet: Dashboard (AD-DSH-01), Attendance, Homework, Examinations, Results, Transportation, Fees, Documents, Communication, User management, Roles & permissions (screens), School settings, Profile & settings.
 
 ## Scope
 
@@ -43,13 +44,27 @@ Modules linked in Figma but not planned yet: Dashboard (AD-DSH-01), Classes & se
 - Many schools on one platform, each with its own subdomain and branding.
 - Staff sign-in with email or staff ID and password, two-step verification for admin roles, account lockout, "Keep me logged in", forgot and reset password, logout.
 - Roles and module-based permissions for every role, from the start.
-- Students and parents modules (planned, after auth).
+- Students (in progress), classes & sections, and parents modules.
 
 ### Out of scope (for now)
 
 - Public sign-up and email verification (accounts are created by school administrators).
 - Parent and student mobile apps, and their phone-number sign-in.
 - A real SMS or email provider (codes and links are written to the server log in development).
+
+## Go-live conditions
+
+No real school goes live before all of these are ready (developer, 2026-12-03):
+
+- **Classes & sections**: the only screens that create grades and sections.
+- **Promotion** (students module, AD-STU-09 and 10): without it nobody can move students into the next academic session. It waits for the Results and Fees modules.
+- **User management**: schools need a way to create staff accounts, because every section needs a class teacher.
+- **Parents**: until it exists, a school cannot fix a parent's wrong phone number or unlink a wrongly linked parent.
+- **Academic sessions**: a school needs a way to create its sessions and set the current one. Today only the sample data creates them, and no planned module does.
+- **The first-password screen**: new staff set their password from an emailed link, and that screen is not designed yet (AUTH-Q-002).
+- **Real SMS and email providers**: only log-only senders exist, and the API refuses to start in production with them.
+
+Open decision (not taken yet): wait for the full promotion, after Results and Fees, or build a simpler promotion without their checks if a school must go live sooner.
 
 ## Constraints
 

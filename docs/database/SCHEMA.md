@@ -4,6 +4,8 @@ Maintained by `/db-design`. Table details live in each `docs/modules/<module>/db
 
 > **Status:** auth tables **approved and implemented** (2026-11-30, migration `backend/src/migrations/20261130120000-create-auth-schema.cjs`, DEC-004). Auth tables are specified in [`docs/modules/auth/db.md`](../modules/auth/db.md). Students, parents and classes tables are **planned**: only their main entities, keys and links are shown, so they connect cleanly to auth later. Their columns are designed in their own modules (`/db-design students`, `/db-design parents`).
 
+> **Change decided on 2026-12-03 (DEC-006), drawn here in students stage 3:** the planned `classes` table becomes `grades`, and the students module creates `grades`, `sections`, `parents` and `student_guardians` as well as its own tables. Section capacity is set per section (1 to 60, default 40).
+
 ## ERD
 
 Solid lines: auth tables (implemented). Dashed lines: links that involve a planned table. Planned entities show keys only and say which module will own them.

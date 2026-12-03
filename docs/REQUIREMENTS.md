@@ -12,6 +12,8 @@ Project-wide requirements. Module requirements go in `docs/modules/<module>/READ
 - All roles and their module-based permissions exist from the start (developer, 2026-11-30).
 - SMS and email providers are not chosen yet: in development the code or link is written to the server log (developer, 2026-11-30).
 - A school's branding and its academic sessions are stored per school; branding is readable without signing in (developer, 2026-11-30).
+- No real school goes live before every condition in `docs/PROJECT.md`, "Go-live conditions", is met (developer, 2026-12-03).
+- A mobile number is required for a student's primary contact and for every guardian with parent app access, and is optional for other guardians. A number is unique per school among parents (developer, 2026-12-03).
 
 ## Assumptions
 
