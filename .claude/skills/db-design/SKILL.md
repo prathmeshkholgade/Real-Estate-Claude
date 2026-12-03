@@ -23,7 +23,7 @@ Follow `.claude/rules/database.md` for every decision. Work in the phases below 
 ## Phase 2: Model **[STOP]**
 Present:
 - A Mermaid `erDiagram` with all tables, PK/FK and cardinalities.
-- One table per entity: column | type | null | default | constraint | Zod rule it maps to | notes.
+- One table per entity: column | type | null | default | constraint | Joi rule it maps to | notes.
 - Indexes, with the query each one serves.
 - Every assumption, clearly labeled.
 Wait for approval or corrections.
@@ -38,11 +38,11 @@ Wait for approval or corrections.
 - Migration per table, in FK dependency order, using `queryInterface.createTable` with explicit `type`, `allowNull`, `defaultValue`, `references` + `onDelete`/`onUpdate`, then `addIndex`/`addConstraint` with the named conventions. Write a `down` that fully reverses it.
 - A model per table with `underscored: true`, `tableName`, matching types/lengths, and `associate()` defining `belongsTo`/`hasMany`/`belongsToMany` with the same FK names and `as` aliases.
 - Seeders only with synthetic data.
-- Then run `/db-design-review` on the result, and make sure the Zod `max` and enum values in `shared/` match the columns (`/shared-validation`).
+- Then run `/db-design-review` on the result, and make sure the Joi `.max()` and `.valid()` values in `shared/` match the columns (`/shared-validation`).
 
 ## Output checklist
 - [ ] ERD and table specs approved by the user
 - [ ] Every FK has an index and explicit ON DELETE/ON UPDATE behavior
-- [ ] Every VARCHAR length matches the Zod max; every ENUM matches the Zod enum
+- [ ] Every VARCHAR length matches the Joi max; every ENUM matches the Joi `.valid()` list
 - [ ] Money/area use DECIMAL; timestamps are present
 - [ ] Docs updated (module db.md, SCHEMA.md, DECISIONS.md)

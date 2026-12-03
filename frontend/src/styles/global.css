@@ -11,13 +11,27 @@ body {
 
 body {
   font-family: var(--font-family-base);
-  font-size: var(--font-size-md);
-  line-height: var(--line-height-base);
-  color: var(--color-text);
-  background: var(--color-bg);
+  font-size: var(--font-body-m-size);
+  line-height: var(--font-body-m-line-height);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text-primary);
+  background: var(--color-bg-default);
 }
 
 img {
   max-width: 100%;
   display: block;
+}
+
+/* Visible to screen readers only. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }

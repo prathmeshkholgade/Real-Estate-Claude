@@ -2,8 +2,11 @@ import { env } from './config/env.js';
 import { logger } from './utils/logger.js';
 import { sequelize, assertMysqlVersion } from './models/index.js';
 import { createApp } from './app.js';
+import { getSenders } from './modules/auth/auth.senders.js';
 
 const start = async () => {
+  // Fail fast: production refuses the log-only SMS and email senders (AUTH-001).
+  getSenders();
   await sequelize.authenticate();
   const version = await assertMysqlVersion();
   logger.info({ database: env.DB_DATABASE, mysql: version }, 'Database connected');

@@ -16,7 +16,7 @@
 - List what was not tested and why. Do not ask the user whether to write tests or test cases: always do it.
 
 ## Tools and locations
-- `shared/`: Jest unit tests for every Zod schema (valid case, each rule failing, exact message asserted).
+- `shared/`: Jest unit tests for every Joi schema (valid case, each rule failing, exact message asserted).
 - `backend/`: Jest unit tests for services (DB mocked or test DB), and integration tests with `supertest` against `app.js` and a dedicated MySQL test database (`*_test`), migrated before the run and cleaned per test.
 - `frontend/`: Jest + React Testing Library + `@testing-library/user-event` for components and forms. Mock HTTP with MSW.
 - `e2e/`: Playwright against the running frontend and backend with a seeded test database. Cover the main happy path for each page plus validation-message parity.

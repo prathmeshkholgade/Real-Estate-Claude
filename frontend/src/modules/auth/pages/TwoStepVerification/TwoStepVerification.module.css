@@ -1,0 +1,40 @@
+/* AD-LOG-02 Two-step verification (Figma 322:32637): the card contents, same text styles as AD-LOG-01. */
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-heading-h2-size);
+  line-height: var(--font-heading-h2-line-height);
+  font-weight: var(--font-heading-h2-weight);
+  color: var(--color-text-primary);
+}
+
+.subtitle {
+  margin: 0;
+  font-size: var(--font-body-m-size);
+  line-height: var(--font-body-m-line-height);
+  color: var(--color-text-secondary);
+  /* A long name wraps, never overflows the card. */
+  overflow-wrap: anywhere;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Figma "Options": Resend code at the start of the row. */
+.options {
+  display: flex;
+  align-items: center;
+}
+
+.securityNote {
+  margin: 0;
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line-height);
+  color: var(--color-text-secondary);
+}

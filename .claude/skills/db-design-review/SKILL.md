@@ -1,6 +1,6 @@
 ---
 name: db-design-review
-description: Review a proposed or existing MySQL/Sequelize schema (docs, migrations, models) for correctness, integrity, performance, security and consistency with the shared Zod validation. Use after /db-design, before merging any migration, or when the user asks to "review the DB", "check the schema", or "review migrations".
+description: Review a proposed or existing MySQL/Sequelize schema (docs, migrations, models) for correctness, integrity, performance, security and consistency with the shared Joi validation. Use after /db-design, before merging any migration, or when the user asks to "review the DB", "check the schema", or "review migrations".
 argument-hint: "[module-name | path | 'diff']"
 ---
 
@@ -19,11 +19,11 @@ Review against `.claude/rules/database.md`. Read everything first, then report. 
 **Integrity**
 - PK on every table; FKs with matching type/unsigned-ness; explicit ON DELETE/ON UPDATE that matches the deletion rules
 - NOT NULL where required; UNIQUE where the business says unique (including composite uniques); CHECK where useful
-- ENUM values identical to the Zod enum in `shared/`
+- ENUM values identical to the Joi `.valid()` list in `shared/`
 
 **Types**
 - DECIMAL for money and area; no FLOAT for exact values
-- VARCHAR lengths deliberate and equal to Zod `max`; TEXT only for long text
+- VARCHAR lengths deliberate and equal to the Joi `.max()`; TEXT only for long text
 - Timestamps in UTC; utf8mb4 charset
 
 **Performance**
@@ -41,4 +41,4 @@ Review against `.claude/rules/database.md`. Read everything first, then report. 
 - Columns used for authorization (owner_id, agency_id) exist where row-level access is needed
 
 ## Report format
-Group findings by severity: **Blocker** (data loss, integrity, or security), **Should fix**, **Consider**. For each finding give: location (`file:line` or table.column), problem, concrete fix. End with a parity table: field | DB type/length | Zod rule | match? (yes or no).
+Group findings by severity: **Blocker** (data loss, integrity, or security), **Should fix**, **Consider**. For each finding give: location (`file:line` or table.column), problem, concrete fix. End with a parity table: field | DB type/length | Joi rule | match? (yes or no).

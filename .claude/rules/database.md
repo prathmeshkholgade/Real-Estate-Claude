@@ -15,8 +15,8 @@
 
 ## Types
 - Money: `DECIMAL(12,2)` (never FLOAT/DOUBLE). Area/measurements: `DECIMAL` with explicit precision.
-- Strings: `VARCHAR(n)` with a deliberate `n` that matches the Zod `max`; `TEXT` only for long free text.
-- Status/type fields: `ENUM` (matching the Zod enum) or a lookup table when values change at runtime.
+- Strings: `VARCHAR(n)` with a deliberate `n` that matches the Joi `.max()` in `shared/`; `TEXT` only for long free text.
+- Status/type fields: `ENUM` (matching the Joi `.valid(...)` list) or a lookup table when values change at runtime.
 - Timestamps: `created_at`, `updated_at` (`DATETIME`, UTC). Use `paranoid: true` (`deleted_at`) only when soft delete is a confirmed requirement.
 - Charset/collation: `utf8mb4` / `utf8mb4_unicode_ci` (or `utf8mb4_0900_ai_ci` on MySQL 8).
 - Engine: InnoDB.

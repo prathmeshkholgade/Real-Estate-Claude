@@ -1,0 +1,58 @@
+/* Figma "Alert" (250:2601): 16 px padding, 12 px gap, 8 px radius, tinted background. */
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+}
+
+.error {
+  background: var(--color-status-error-subtle);
+}
+
+.warning {
+  background: var(--color-status-warning-subtle);
+}
+
+.info {
+  background: var(--color-brand-subtle);
+}
+
+.success {
+  background: var(--color-status-success-subtle);
+}
+
+.icon {
+  flex: 0 0 auto;
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.content {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title,
+.text {
+  margin: 0;
+  font-size: var(--font-body-s-size);
+  line-height: var(--font-body-s-line-height);
+}
+
+/* Title: Label/M (Medium 14/20); body: Body/S (Regular 14/20). */
+.title {
+  font-weight: var(--font-weight-medium);
+}
+
+.text {
+  font-weight: var(--font-weight-regular);
+}

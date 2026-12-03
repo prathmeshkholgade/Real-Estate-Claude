@@ -1,0 +1,26 @@
+import { DataTypes } from 'sequelize';
+
+// Table: permissions (migration 20261130120000). The generated column `module` is not declared,
+// so the model never writes it; read it with attributes: [..., [sequelize.col('module'), 'module']].
+export const definePermission = (sequelize) => {
+  const Permission = sequelize.define(
+    'Permission',
+    {
+      id: { type: DataTypes.INTEGER.UNSIGNED, autoIncrement: true, primaryKey: true },
+      code: { type: DataTypes.STRING(60), allowNull: false },
+      description: { type: DataTypes.STRING(150), allowNull: false },
+    },
+    { tableName: 'permissions', underscored: true },
+  );
+
+  Permission.associate = (models) => {
+    Permission.belongsToMany(models.Role, {
+      through: models.RolePermission,
+      foreignKey: 'permissionId',
+      otherKey: 'roleId',
+      as: 'roles',
+    });
+  };
+
+  return Permission;
+};

@@ -15,7 +15,7 @@
     "transform": {}
   },
   "dependencies": {
-    "zod": "^4.6.7"
+    "joi": "^18.3.2"
   },
   "devDependencies": {
     "cross-env": "^10.1.0",

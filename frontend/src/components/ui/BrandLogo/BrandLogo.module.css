@@ -1,0 +1,42 @@
+/* Figma "Brand / Logo", theme On dark (216:263): 32 px mark + wordmark, 8 px gap. */
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.mark {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-xl);
+  height: var(--icon-xl);
+  border-radius: var(--radius-md);
+  background: var(--color-brand-default);
+  color: var(--color-text-on-brand);
+  font-size: var(--font-heading-h4-size);
+  line-height: var(--font-heading-h4-line-height);
+  font-weight: var(--font-heading-h4-weight);
+  overflow: hidden;
+}
+
+/* A school logo replaces the placeholder mark; it keeps its own colours and proportions. */
+.image {
+  flex: 0 0 auto;
+  height: var(--icon-xl);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.wordmark {
+  font-size: var(--font-heading-h4-size);
+  line-height: var(--font-heading-h4-line-height);
+  font-weight: var(--font-heading-h4-weight);
+  color: var(--color-text-on-brand);
+  /* A long short name wraps (never clipped or cut with an ellipsis). */
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

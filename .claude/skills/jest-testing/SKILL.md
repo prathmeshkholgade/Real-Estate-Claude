@@ -1,6 +1,6 @@
 ---
 name: jest-testing
-description: Write or fix Jest unit and integration tests for this project (shared Zod schemas, Express services and routes with supertest, React components with React Testing Library). Use when adding tests, raising coverage, or when the user mentions Jest, unit tests, or integration tests.
+description: Write or fix Jest unit and integration tests for this project (shared Joi schemas, Express services and routes with supertest, React components with React Testing Library). Use when adding tests, raising coverage, or when the user mentions Jest, unit tests, or integration tests.
 argument-hint: "<file | module> [unit|integration|component]"
 ---
 

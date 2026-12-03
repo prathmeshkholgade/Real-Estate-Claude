@@ -1,12 +1,10 @@
 import request from 'supertest';
 import { Router } from 'express';
-import { z } from 'zod';
-import { ERROR_CODES, commonMessages, paginationQuerySchema } from '@real-estate/shared';
+import { ERROR_CODES, Joi, commonMessages, paginationQuerySchema } from '@real-estate/shared';
 import { createApp } from '../app.js';
 import { sequelize } from '../models/index.js';
 import { validate } from '../middlewares/validate.js';
-import { authenticate, authorize } from '../middlewares/authenticate.js';
-import { signAccessToken } from '../utils/jwt.js';
+import { AppError } from '../utils/AppError.js';
 
 // Test-only routes, so the error contract can be checked before any real module exists.
 const testRoutes = Router();
@@ -15,12 +13,12 @@ testRoutes.get('/__test/items', validate({ query: paginationQuerySchema }), (req
 );
 testRoutes.post(
   '/__test/items',
-  validate({ body: z.strictObject({ page: paginationQuerySchema.shape.page }) }),
+  validate({ body: Joi.object({ page: paginationQuerySchema.extract('page') }) }),
   (req, res) => res.status(201).json({ success: true, data: req.validated.body }),
 );
-testRoutes.get('/__test/admin', authenticate, authorize('admin'), (req, res) =>
-  res.json({ success: true, data: req.user }),
-);
+testRoutes.get('/__test/locked', () => {
+  throw new AppError('ACCOUNT_LOCKED', { details: { unlockAt: '2026-12-01T05:15:00.000Z' } });
+});
 testRoutes.get('/__test/boom', () => {
   throw new Error('secret internal detail');
 });
@@ -93,30 +91,22 @@ describe('422 validation shape', () => {
   });
 });
 
-describe('authenticate + authorize', () => {
-  test('no token returns 401 UNAUTHORIZED', async () => {
-    const res = await request(app).get('/api/__test/admin');
-    expect(res.status).toBe(401);
-    expect(res.body.error).toEqual({ code: 'UNAUTHORIZED', message: commonMessages.unauthorized });
-  });
+// authenticate / authorize / requirePermission (AUTH-TC-060 and the earlier role checks, replaced by AUTH-006): they now need a
+// sign-in session and a school portal, see middlewares/__tests__/authenticate.test.js and
+// modules/auth/__tests__/authorization.routes.test.js (AUTH-TC-300..311).
 
-  test('invalid token returns 401', async () => {
-    const res = await request(app).get('/api/__test/admin').set('Authorization', 'Bearer nope');
-    expect(res.status).toBe(401);
-  });
-
-  test('wrong role returns 403 FORBIDDEN', async () => {
-    const token = signAccessToken({ userId: 7, roles: ['buyer'] });
-    const res = await request(app).get('/api/__test/admin').set('Authorization', `Bearer ${token}`);
-    expect(res.status).toBe(403);
-    expect(res.body.error).toEqual({ code: 'FORBIDDEN', message: commonMessages.forbidden });
-  });
-
-  test('matching role passes and exposes req.user', async () => {
-    const token = signAccessToken({ userId: 7, roles: ['admin'] });
-    const res = await request(app).get('/api/__test/admin').set('Authorization', `Bearer ${token}`);
-    expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ id: 7, roles: ['admin'] });
+describe('auth error codes in the shared shape (AUTH-TC-061)', () => {
+  test('an AppError with details returns status, code, shared message and details', async () => {
+    const res = await request(app).get('/api/__test/locked');
+    expect(res.status).toBe(423);
+    expect(res.body).toEqual({
+      success: false,
+      error: {
+        code: 'ACCOUNT_LOCKED',
+        message: ERROR_CODES.ACCOUNT_LOCKED.message,
+        details: { unlockAt: '2026-12-01T05:15:00.000Z' },
+      },
+    });
   });
 });
 

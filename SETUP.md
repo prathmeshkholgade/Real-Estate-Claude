@@ -95,14 +95,14 @@ Work in this folder (the main checkout) on the main branch. Check `git status` f
    - Make sure .gitignore covers node_modules, .env, .env.worktree, build output, test reports, .claude/worktrees/.
 
 2. shared/ (package name @<project>/shared, matching the project name):
-   - zod
+   - joi (one instance, re-exported for both apps; DEC-005)
    - src/messages/common.messages.js, src/errors/codes.js (VALIDATION_ERROR, NOT_FOUND, CONFLICT, UNAUTHORIZED, FORBIDDEN, INTERNAL_ERROR with status and message), src/schemas/common.schema.js (pagination page/pageSize with a max), index.js exports.
    - Jest tests for the common schema (valid case, each rule failing, exact message asserted).
 
 3. backend/ (Node.js + Express 5), layout exactly as in .claude/rules/backend.md:
-   - Libraries: express, sequelize, mysql2, sequelize-cli, zod (via shared), jsonwebtoken, bcryptjs, cookie-parser, cors, helmet, express-rate-limit, multer (file uploads), pino + pino-http (logging), dotenv.
+   - Libraries: express, sequelize, mysql2, sequelize-cli, joi (via shared), jsonwebtoken, bcryptjs, cookie-parser, cors, helmet, express-rate-limit, multer (file uploads), pino + pino-http (logging), dotenv.
    - Dev/test: jest, supertest, cross-env (and node --watch for dev).
-   - config/env.js (all env vars validated with Zod, fail fast on startup), config/database.cjs (shared by app and sequelize-cli), .sequelizerc, MySQL 8.0.16+ version check at startup.
+   - config/env.js (all env vars validated with the shared Joi, fail fast on startup), config/database.cjs (shared by app and sequelize-cli), .sequelizerc, MySQL 8.0.16+ version check at startup.
    - middlewares: validate({ body, params, query }), errorHandler (the exact 422 shape from validation.md), notFound, authenticate + authorize(...roles), rateLimiter, upload (multer: size limit, allowed MIME types, safe file names, files outside the web root).
    - utils: AppError, jwt (sign/verify access and refresh, hashToken), password (bcryptjs), cookies (refreshCookieOptions), response, logger.
    - app.js (createApp, no listen), server.js (connect DB, listen, graceful shutdown), routes/index.js mounting /api, GET /api/health.
@@ -110,7 +110,7 @@ Work in this folder (the main checkout) on the main branch. Check `git status` f
    - Tests: supertest for /api/health, the 404 shape and the 422 validation shape (using a test-only route or schema).
 
 4. frontend/ (React + Vite), layout exactly as in .claude/rules/frontend.md:
-   - Libraries: react, react-dom, vite, @vitejs/plugin-react, @reduxjs/toolkit, react-redux, react-router, react-hook-form, @hookform/resolvers, zod (via shared).
+   - Libraries: react, react-dom, vite, @vitejs/plugin-react, @reduxjs/toolkit, react-redux, react-router, react-hook-form, @hookform/resolvers (joiResolver), joi (via shared).
    - Tests: jest, jest-environment-jsdom, babel-jest with @babel/preset-env and @babel/preset-react, @testing-library/react, @testing-library/user-event, @testing-library/jest-dom, msw, identity-obj-proxy.
    - app/store.js, router, services/api/baseApi.js (Bearer header, one shared refresh on 401), auth slice (token in memory only, never localStorage), ProtectedRoute, lib/applyServerErrors.js, styles/tokens.css (placeholder until Figma), components/ui/ (empty, ready), pages Home and NotFound, test/ with the MSW server and renderWithProviders.
    - Vite proxies /api to the backend; ports and URLs come from .env.worktree when it exists (see docs/execution/README.md).
@@ -185,7 +185,7 @@ Stage 3 (Database):
 - Use the db-architect agent with /db-design auth.
 - First draw a high-level ERD of the whole project in docs/database/SCHEMA.md (every module listed in docs/PROJECT.md, main entities and how they link to users), marked "planned", so later modules connect to auth cleanly. Ask me for the module list if PROJECT.md does not have it.
 - Then design the auth tables in detail (for example users, roles, permissions, role_permissions, user_roles, refresh_tokens, password_reset_tokens, email_verification_tokens: confirm each with me). Show the ERD and table specs and wait for my approval.
-- After approval: write the migrations (with working down), Sequelize models, a seeder for the default roles and permissions, and update docs/modules/auth/db.md and docs/database/SCHEMA.md. Check that every VARCHAR length and ENUM matches the Zod limits planned for stage 4.
+- After approval: write the migrations (with working down), Sequelize models, a seeder for the default roles and permissions, and update docs/modules/auth/db.md and docs/database/SCHEMA.md. Check that every VARCHAR length and ENUM matches the Joi limits planned for stage 4.
 - Review: use the db-architect agent with /db-design-review auth, then the qa-reviewer agent for an independent review of the same migrations, models and docs. Fix every finding (or tell me why not) and review again until clean.
 - Test: run the migrations up, down and up again on the _test database, and run the seeder. Add these to docs/execution/auth/TEST-CASES.md.
 - Commit on feature/auth and push.
@@ -254,8 +254,8 @@ Claude ticks these as each step is done.
 - [x] Step 1: Claude setup moved into the project root, chat restarted, skills visible
 - [x] Step 2a: backend and frontend stack chosen by the developer, recorded, rules and skills updated
 - [x] Step 2b: foundation on `main` (shared, backend, frontend, e2e, tests), `testing` branch created
-- [ ] Step 3: `feature/auth` worktree created from `testing`
-- [ ] Step 4: whole-project ERD and auth database designed, reviewed (db-architect + qa-reviewer) and migrations tested
-- [ ] Step 5: authentication and authorization built and reviewed, one ticket at a time
-- [ ] Step 6a: auth ready to merge (all checks pass, `feature/auth` pushed)
+- [x] Step 3: `feature/auth` worktree created from `testing`
+- [x] Step 4: whole-project ERD and auth database designed, reviewed (db-architect + qa-reviewer) and migrations tested
+- [x] Step 5: authentication and authorization built and reviewed, one ticket at a time
+- [x] Step 6a: auth ready to merge (all checks pass, `feature/auth` pushed)
 - [ ] Step 6b: auth merged into `testing` and tested; parallel modules can start

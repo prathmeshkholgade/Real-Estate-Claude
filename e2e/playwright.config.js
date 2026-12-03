@@ -7,6 +7,8 @@ const apiPort = new URL(apiURL).port;
 
 export default defineConfig({
   testDir: './tests',
+  // Migrates and seeds the *_test database (reference + Greenfield sample + e2e fixtures).
+  globalSetup: './global-setup.js',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
@@ -23,8 +25,20 @@ export default defineConfig({
       command: 'npm run start:e2e -w backend',
       cwd: repoRoot,
       url: `${apiURL}/api/health`,
-      env: { PORT: apiPort, LOG_LEVEL: 'warn' },
-      reuseExistingServer: !process.env.CI,
+      // A high per-IP auth limit so the journeys never get 429 (AUTH-BR-37); backend/.env untouched.
+      // The bare host (localhost) is the seeded Greenfield school and <slug>.localhost any other
+      // school (AUTH-001); test env only, never in backend/.env for production.
+      env: {
+        PORT: apiPort,
+        LOG_LEVEL: 'warn',
+        AUTH_RATE_LIMIT_MAX: '10000',
+        APP_BASE_DOMAIN: 'localhost',
+        DEFAULT_SCHOOL_SLUG: 'greenfield',
+        // The test-only hook that reads the latest two-step code (AUTH-004); NODE_ENV=test only.
+        ENABLE_TEST_HOOKS: 'true',
+      },
+      // Never reuse an API that is already running: it would not have the env above.
+      reuseExistingServer: false,
       timeout: 60_000,
     },
     {

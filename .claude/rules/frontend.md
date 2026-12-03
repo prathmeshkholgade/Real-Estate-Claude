@@ -34,7 +34,7 @@ frontend/src/
 - Every page is responsive, even when Figma has only a desktop frame. It must work from 375 px wide up to the frame width and on short laptop screens (1366x768, 1280x720), with no overlap, no horizontal scroll and no vertical scroll when the content fits. Do not use fixed pixel positions from Figma for page layout. Details: `/figma-to-module` step 3.
 
 ## Forms
-- `react-hook-form` + `zodResolver(schema)`, with the schema imported from `@real-estate/shared`. On a failed mutation call `applyServerErrors(error, setError)` and show the returned form-level message.
+- `react-hook-form` + `joiResolver(schema, VALIDATION_OPTIONS)`, with the schema and options imported from `@real-estate/shared`. On a failed mutation call `applyServerErrors(error, setError)` and show the returned form-level message.
 - Show the error message exactly as produced by the schema or returned in `error.fields` by the API. Do not rephrase.
 - Disable submit while submitting; show API errors that are not field errors in a form-level alert.
 
