@@ -257,5 +257,5 @@ Claude ticks these as each step is done.
 - [x] Step 3: `feature/auth` worktree created from `testing`
 - [x] Step 4: whole-project ERD and auth database designed, reviewed (db-architect + qa-reviewer) and migrations tested
 - [x] Step 5: authentication and authorization built and reviewed, one ticket at a time
-- [ ] Step 6a: auth ready to merge (all checks pass, `feature/auth` pushed)
+- [x] Step 6a: auth ready to merge (all checks pass, `feature/auth` pushed)
 - [ ] Step 6b: auth merged into `testing` and tested; parallel modules can start
