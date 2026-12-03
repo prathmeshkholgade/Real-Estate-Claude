@@ -3,14 +3,27 @@ import { Sequelize } from 'sequelize';
 import { env } from '../config/env.js';
 import { defineAcademicSession } from './academicSession.model.js';
 import { defineAuthEvent } from './authEvent.model.js';
+import { defineGrade } from './grade.model.js';
 import { defineLoginChallenge } from './loginChallenge.model.js';
+import { defineParent } from './parent.model.js';
 import { definePasswordResetToken } from './passwordResetToken.model.js';
 import { definePermission } from './permission.model.js';
 import { defineRefreshToken } from './refreshToken.model.js';
 import { defineRole } from './role.model.js';
 import { defineRolePermission } from './rolePermission.model.js';
 import { defineSchool } from './school.model.js';
+import { defineSchoolCounter } from './schoolCounter.model.js';
+import { defineSection } from './section.model.js';
 import { defineSignInSession } from './signInSession.model.js';
+import { defineStudent } from './student.model.js';
+import { defineStudentDocument } from './studentDocument.model.js';
+import { defineStudentDraft } from './studentDraft.model.js';
+import { defineStudentDraftGuardian } from './studentDraftGuardian.model.js';
+import { defineStudentEnrolment } from './studentEnrolment.model.js';
+import { defineStudentGuardian } from './studentGuardian.model.js';
+import { defineStudentImport } from './studentImport.model.js';
+import { defineStudentImportError } from './studentImportError.model.js';
+import { defineStudentTransfer } from './studentTransfer.model.js';
 import { defineUser } from './user.model.js';
 import { defineUserRole } from './userRole.model.js';
 
@@ -39,6 +52,20 @@ export const models = {
   LoginChallenge: defineLoginChallenge(sequelize),
   PasswordResetToken: definePasswordResetToken(sequelize),
   AuthEvent: defineAuthEvent(sequelize),
+  // students module (docs/modules/students/db.md)
+  Grade: defineGrade(sequelize),
+  Section: defineSection(sequelize),
+  Parent: defineParent(sequelize),
+  Student: defineStudent(sequelize),
+  StudentGuardian: defineStudentGuardian(sequelize),
+  StudentEnrolment: defineStudentEnrolment(sequelize),
+  StudentTransfer: defineStudentTransfer(sequelize),
+  StudentDraft: defineStudentDraft(sequelize),
+  StudentDraftGuardian: defineStudentDraftGuardian(sequelize),
+  StudentDocument: defineStudentDocument(sequelize),
+  StudentImport: defineStudentImport(sequelize),
+  StudentImportError: defineStudentImportError(sequelize),
+  SchoolCounter: defineSchoolCounter(sequelize),
 };
 
 for (const model of Object.values(models)) {

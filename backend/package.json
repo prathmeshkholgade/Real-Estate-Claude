@@ -15,7 +15,7 @@
     "db:migrate:undo": "sequelize-cli db:migrate:undo",
     "db:seed": "sequelize-cli db:seed:all",
     "db:seed:sample": "sequelize-cli db:seed:all --seeders-path src/seeders/sample",
-    "db:seed:sample:undo": "sequelize-cli db:seed:undo --seed 20261130130002-auth-dev-sample.cjs --seeders-path src/seeders/sample",
+    "db:seed:sample:undo": "sequelize-cli db:seed:undo --seed 20261130130002-auth-dev-sample.cjs --seed 20261203170000-students-dev-sample.cjs --seeders-path src/seeders/sample",
     "migration:new": "sequelize-cli migration:generate --name",
     "seed:new": "sequelize-cli seed:generate --name"
   },

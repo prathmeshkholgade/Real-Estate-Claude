@@ -15,7 +15,10 @@ import { repoRoot } from './env.js';
 
 const backendRoot = path.join(repoRoot, 'backend');
 const SAMPLE_SEEDERS = 'src/seeders/sample';
-const SAMPLE_SEED = '20261130130002-auth-dev-sample.cjs';
+const SAMPLE_SEEDS = [
+  '20261203170000-students-dev-sample.cjs', // needs the auth sample: undone before it
+  '20261130130002-auth-dev-sample.cjs',
+];
 const E2E_SEEDERS = '../e2e/fixtures/seeders';
 const E2E_SEEDS = [
   '20261201130000-e2e-greenfield-staff.cjs', // needs Greenfield: undone before the sample
@@ -38,7 +41,9 @@ export default function globalSetup() {
   for (const seed of E2E_SEEDS) {
     run(`npx sequelize-cli db:seed:undo --seed ${seed} --seeders-path ${E2E_SEEDERS}`);
   }
-  run(`npx sequelize-cli db:seed:undo --seed ${SAMPLE_SEED} --seeders-path ${SAMPLE_SEEDERS}`);
+  for (const seed of SAMPLE_SEEDS) {
+    run(`npx sequelize-cli db:seed:undo --seed ${seed} --seeders-path ${SAMPLE_SEEDERS}`);
+  }
   run(`npx sequelize-cli db:seed:all --seeders-path ${SAMPLE_SEEDERS}`);
   run(`npx sequelize-cli db:seed:all --seeders-path ${E2E_SEEDERS}`);
 }

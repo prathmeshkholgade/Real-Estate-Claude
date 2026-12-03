@@ -59,6 +59,7 @@ No real school goes live before all of these are ready (developer, 2026-12-03):
 - **Classes & sections**: the only screens that create grades and sections.
 - **Promotion** (students module, AD-STU-09 and 10): without it nobody can move students into the next academic session. It waits for the Results and Fees modules.
 - **User management**: schools need a way to create staff accounts, because every section needs a class teacher.
+- **Re-admission**: a transfer cannot be cancelled after the last day, so a family that changes its mind, or a transfer entered by mistake, cannot be corrected without it.
 - **Parents**: until it exists, a school cannot fix a parent's wrong phone number or unlink a wrongly linked parent.
 - **Academic sessions**: a school needs a way to create its sessions and set the current one. Today only the sample data creates them, and no planned module does.
 - **The first-password screen**: new staff set their password from an emailed link, and that screen is not designed yet (AUTH-Q-002).
@@ -75,4 +76,4 @@ Open decision (not taken yet): wait for the full promotion, after Results and Fe
 ## Success criteria
 
 - Staff of a school can sign in on their school's branded portal, admin roles pass two-step verification, and each role sees only what it may.
-- Later modules (students, parents, others) plug into the same accounts, roles and permissions without schema changes to auth.
+- Later modules (students, parents, others) plug into the same accounts, roles and permissions. They never change auth's columns, rows, rules or its migration. A new migration may add a unique index to an auth table, so that another table can point to it inside the same school (developer, 2026-12-03: `users` and `academic_sessions`).

@@ -1,6 +1,6 @@
 # students – Figma pages
 
-> **Stage 2 approved (2026-12-03)**, with the routes below. "Registration addresses" answers the developer's questions and is **proposed** (shown with stage 3).
+> **Stage 2 approved (2026-12-03)**, with the routes below. "Registration addresses" was approved the same day.
 
 One row per Figma frame. Used by `/figma-to-module`. Status: `todo` | `in-progress` | `matches-figma` | `needs-design-answer` | `later` (waits for another module, not built here).
 

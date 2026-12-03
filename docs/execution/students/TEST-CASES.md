@@ -1,24 +1,121 @@
-# <Module> test cases
+# students test cases
 
 Every test written for this module, how it was tested and the latest result. Update it in the same commit as the tests. One row per test case; link the ticket it proves.
 
+Stage 3 (database) has no ticket: its rows prove the design in [`docs/modules/students/db.md`](../../modules/students/db.md) and DEC-007. They run on the migrated `_test` database, in `backend/src/models/__tests__/`. The column "Test file" gives the middle of the name: `schema` is `students.schema.test.js`.
+
+- The schema, isolation and model tests roll their rows back. The others use synthetic schools (`stu-test-…`) and delete them.
+- The concurrency and date tests run the reference protocol in `backend/src/test/studentsProtocol.js`, because there is no service yet. Stage 5 must test its own services the same way.
+- `TEST_REPORT=1 npm test -w backend` also prints the numbers of the races and the list times.
+
 | ID | Ticket | What is tested | Type | How it was tested (steps / input) | Expected result | Test file | Result (date) |
 | -- | ------ | -------------- | ---- | --------------------------------- | --------------- | --------- | ------------- |
-| <PREFIX>-TC-001 | <PREFIX>-NNN | <behaviour, rule or error case> | unit / integration / e2e / manual | <the input sent or the steps clicked> | <status code, exact shared message, what the UI shows> | `<path>` | pass / fail (YYYY-MM-DD) |
-
-Types:
-- **unit**: Jest, one function or schema (`shared/`, backend services, frontend components).
-- **integration**: Jest + supertest against the API and the `_test` database.
-- **e2e**: Playwright against the running app.
-- **manual**: checked by hand (for example Figma screenshot comparison); say what was compared.
+| STU-TC-001 | stage 3 | CHECKs of `sections` | integration | For each CHECK: store values just outside the limit and values on it | The wrong one is refused by the CHECK of that name; the right one is stored | `schema` | pass (2026-12-03) |
+| STU-TC-002 | stage 3 | CHECKs of `parents` | integration | For each CHECK: store values just outside the limit and values on it | The wrong one is refused by the CHECK of that name; the right one is stored | `schema` | pass (2026-12-03) |
+| STU-TC-003 | stage 3 | CHECKs of `students` | integration | For each CHECK: store values just outside the limit and values on it | The wrong one is refused by the CHECK of that name; the right one is stored | `schema` | pass (2026-12-03) |
+| STU-TC-004 | stage 3 | CHECKs of `student_guardians` | integration | For each CHECK: store values just outside the limit and values on it | The wrong one is refused by the CHECK of that name; the right one is stored | `schema` | pass (2026-12-03) |
+| STU-TC-005 | stage 3 | CHECKs of `student_enrolments` | integration | For each CHECK: store values just outside the limit and values on it | The wrong one is refused by the CHECK of that name; the right one is stored | `schema` | pass (2026-12-03) |
+| STU-TC-006 | stage 3 | CHECKs of `student_transfers` | integration | For each CHECK: store values just outside the limit and values on it | The wrong one is refused by the CHECK of that name; the right one is stored | `schema` | pass (2026-12-03) |
+| STU-TC-007 | stage 3 | CHECKs of `student_drafts` | integration | For each CHECK: store values just outside the limit and values on it | The wrong one is refused by the CHECK of that name; the right one is stored | `schema` | pass (2026-12-03) |
+| STU-TC-008 | stage 3 | CHECKs of `student_draft_guardians` | integration | For each CHECK: store values just outside the limit and values on it | The wrong one is refused by the CHECK of that name; the right one is stored | `schema` | pass (2026-12-03) |
+| STU-TC-009 | stage 3 | CHECKs of `student_documents` | integration | For each CHECK: store values just outside the limit and values on it | The wrong one is refused by the CHECK of that name; the right one is stored | `schema` | pass (2026-12-03) |
+| STU-TC-010 | stage 3 | CHECKs of `student_imports` | integration | For each CHECK: store values just outside the limit and values on it | The wrong one is refused by the CHECK of that name; the right one is stored | `schema` | pass (2026-12-03) |
+| STU-TC-011 | stage 3 | CHECKs of `school_counters` | integration | For each CHECK: store values just outside the limit and values on it | The wrong one is refused by the CHECK of that name; the right one is stored | `schema` | pass (2026-12-03) |
+| STU-TC-012 | stage 3 | Unique indexes of `grades` | integration | For each index: store a second row with the same key, then one that differs (another school, or NULL where allowed) | The second row is refused by the index of that name; the other is stored | `schema` | pass (2026-12-03) |
+| STU-TC-013 | stage 3 | Unique indexes of `sections` | integration | For each index: store a second row with the same key, then one that differs (another school, or NULL where allowed) | The second row is refused by the index of that name; the other is stored | `schema` | pass (2026-12-03) |
+| STU-TC-014 | stage 3 | Unique indexes of `parents` | integration | For each index: store a second row with the same key, then one that differs (another school, or NULL where allowed) | The second row is refused by the index of that name; the other is stored | `schema` | pass (2026-12-03) |
+| STU-TC-015 | stage 3 | Unique indexes of `students` | integration | For each index: store a second row with the same key, then one that differs (another school, or NULL where allowed) | The second row is refused by the index of that name; the other is stored | `schema` | pass (2026-12-03) |
+| STU-TC-016 | stage 3 | Unique indexes of `student_guardians` | integration | For each index: store a second row with the same key, then one that differs (another school, or NULL where allowed) | The second row is refused by the index of that name; the other is stored | `schema` | pass (2026-12-03) |
+| STU-TC-017 | stage 3 | Unique indexes of `student_enrolments` | integration | For each index: store a second row with the same key, then one that differs (another school, or NULL where allowed) | The second row is refused by the index of that name; the other is stored | `schema` | pass (2026-12-03) |
+| STU-TC-018 | stage 3 | Unique indexes of `student_transfers` | integration | For each index: store a second row with the same key, then one that differs (another school, or NULL where allowed) | The second row is refused by the index of that name; the other is stored | `schema` | pass (2026-12-03) |
+| STU-TC-019 | stage 3 | Unique indexes of `student_draft_guardians` | integration | For each index: store a second row with the same key, then one that differs (another school, or NULL where allowed) | The second row is refused by the index of that name; the other is stored | `schema` | pass (2026-12-03) |
+| STU-TC-020 | stage 3 | Unique indexes of `student_documents` | integration | For each index: store a second row with the same key, then one that differs (another school, or NULL where allowed) | The second row is refused by the index of that name; the other is stored | `schema` | pass (2026-12-03) |
+| STU-TC-021 | stage 3 | Unique indexes of `student_imports` | integration | For each index: store a second row with the same key, then one that differs (another school, or NULL where allowed) | The second row is refused by the index of that name; the other is stored | `schema` | pass (2026-12-03) |
+| STU-TC-022 | stage 3 | Foreign keys of `grades` | integration | For each key: point to a row that does not exist; delete a row that is in use | Refused by the key of that name. Two keys to `schools` and the "who did it" keys can never answer first: their rules are checked in STU-TC-035 and 037 | `schema` | pass (2026-12-03) |
+| STU-TC-023 | stage 3 | Foreign keys of `sections` | integration | For each key: point to a row that does not exist; delete a row that is in use | Refused by the key of that name. Two keys to `schools` and the "who did it" keys can never answer first: their rules are checked in STU-TC-035 and 037 | `schema` | pass (2026-12-03) |
+| STU-TC-024 | stage 3 | Foreign keys of `parents` | integration | For each key: point to a row that does not exist; delete a row that is in use | Refused by the key of that name. Two keys to `schools` and the "who did it" keys can never answer first: their rules are checked in STU-TC-035 and 037 | `schema` | pass (2026-12-03) |
+| STU-TC-025 | stage 3 | Foreign keys of `students` | integration | For each key: point to a row that does not exist; delete a row that is in use | Refused by the key of that name. Two keys to `schools` and the "who did it" keys can never answer first: their rules are checked in STU-TC-035 and 037 | `schema` | pass (2026-12-03) |
+| STU-TC-026 | stage 3 | Foreign keys of `student_guardians` | integration | For each key: point to a row that does not exist; delete a row that is in use | Refused by the key of that name. Two keys to `schools` and the "who did it" keys can never answer first: their rules are checked in STU-TC-035 and 037 | `schema` | pass (2026-12-03) |
+| STU-TC-027 | stage 3 | Foreign keys of `student_enrolments` | integration | For each key: point to a row that does not exist; delete a row that is in use | Refused by the key of that name. Two keys to `schools` and the "who did it" keys can never answer first: their rules are checked in STU-TC-035 and 037 | `schema` | pass (2026-12-03) |
+| STU-TC-028 | stage 3 | Foreign keys of `student_transfers` | integration | For each key: point to a row that does not exist; delete a row that is in use | Refused by the key of that name. Two keys to `schools` and the "who did it" keys can never answer first: their rules are checked in STU-TC-035 and 037 | `schema` | pass (2026-12-03) |
+| STU-TC-029 | stage 3 | Foreign keys of `student_drafts` | integration | For each key: point to a row that does not exist; delete a row that is in use | Refused by the key of that name. Two keys to `schools` and the "who did it" keys can never answer first: their rules are checked in STU-TC-035 and 037 | `schema` | pass (2026-12-03) |
+| STU-TC-030 | stage 3 | Foreign keys of `student_draft_guardians` | integration | For each key: point to a row that does not exist; delete a row that is in use | Refused by the key of that name. Two keys to `schools` and the "who did it" keys can never answer first: their rules are checked in STU-TC-035 and 037 | `schema` | pass (2026-12-03) |
+| STU-TC-031 | stage 3 | Foreign keys of `student_documents` | integration | For each key: point to a row that does not exist; delete a row that is in use | Refused by the key of that name. Two keys to `schools` and the "who did it" keys can never answer first: their rules are checked in STU-TC-035 and 037 | `schema` | pass (2026-12-03) |
+| STU-TC-032 | stage 3 | Foreign keys of `student_imports` | integration | For each key: point to a row that does not exist; delete a row that is in use | Refused by the key of that name. Two keys to `schools` and the "who did it" keys can never answer first: their rules are checked in STU-TC-035 and 037 | `schema` | pass (2026-12-03) |
+| STU-TC-033 | stage 3 | Foreign keys of `student_import_errors` | integration | For each key: point to a row that does not exist; delete a row that is in use | Refused by the key of that name. Two keys to `schools` and the "who did it" keys can never answer first: their rules are checked in STU-TC-035 and 037 | `schema` | pass (2026-12-03) |
+| STU-TC-034 | stage 3 | Foreign keys of `school_counters` | integration | For each key: point to a row that does not exist; delete a row that is in use | Refused by the key of that name. Two keys to `schools` and the "who did it" keys can never answer first: their rules are checked in STU-TC-035 and 037 | `schema` | pass (2026-12-03) |
+| STU-TC-035 | stage 3 | An account is deleted | integration | Delete the account in each of the 9 "who did it" columns | The column is NULL and the row stays | `schema` | pass (2026-12-03) |
+| STU-TC-036 | stage 3 | CASCADE | integration | Delete a draft with guardians; delete an import with errors | Only those rows go with it | `schema` | pass (2026-12-03) |
+| STU-TC-037 | stage 3 | Rules of every foreign key | integration | Read `REFERENTIAL_CONSTRAINTS` | Each has the designed ON DELETE rule, and ON UPDATE RESTRICT | `schema` | pass (2026-12-03) |
+| STU-TC-038 | stage 3 | Triggers of `grades` | integration | For each trigger: the write it must stop, and the writes that must still work (also SET NULL) | The trigger's own message, or the write is stored | `schema` | pass (2026-12-03) |
+| STU-TC-039 | stage 3 | Triggers of `sections` | integration | For each trigger: the write it must stop, and the writes that must still work (also SET NULL) | The trigger's own message, or the write is stored | `schema` | pass (2026-12-03) |
+| STU-TC-040 | stage 3 | Triggers of `parents` | integration | For each trigger: the write it must stop, and the writes that must still work (also SET NULL) | The trigger's own message, or the write is stored | `schema` | pass (2026-12-03) |
+| STU-TC-041 | stage 3 | Triggers of `students` | integration | For each trigger: the write it must stop, and the writes that must still work (also SET NULL) | The trigger's own message, or the write is stored | `schema` | pass (2026-12-03) |
+| STU-TC-042 | stage 3 | Triggers of `student_guardians` | integration | For each trigger: the write it must stop, and the writes that must still work (also SET NULL) | The trigger's own message, or the write is stored | `schema` | pass (2026-12-03) |
+| STU-TC-043 | stage 3 | Triggers of `student_enrolments` | integration | For each trigger: the write it must stop, and the writes that must still work (also SET NULL) | The trigger's own message, or the write is stored | `schema` | pass (2026-12-03) |
+| STU-TC-044 | stage 3 | Triggers of `student_transfers` | integration | For each trigger: the write it must stop, and the writes that must still work (also SET NULL) | The trigger's own message, or the write is stored | `schema` | pass (2026-12-03) |
+| STU-TC-045 | stage 3 | Triggers of `student_drafts` | integration | For each trigger: the write it must stop, and the writes that must still work (also SET NULL) | The trigger's own message, or the write is stored | `schema` | pass (2026-12-03) |
+| STU-TC-046 | stage 3 | Triggers of `student_documents` | integration | For each trigger: the write it must stop, and the writes that must still work (also SET NULL) | The trigger's own message, or the write is stored | `schema` | pass (2026-12-03) |
+| STU-TC-047 | stage 3 | Triggers of `student_imports` | integration | For each trigger: the write it must stop, and the writes that must still work (also SET NULL) | The trigger's own message, or the write is stored | `schema` | pass (2026-12-03) |
+| STU-TC-048 | stage 3 | Triggers of `school_counters` | integration | For each trigger: the write it must stop, and the writes that must still work (also SET NULL) | The trigger's own message, or the write is stored | `schema` | pass (2026-12-03) |
+| STU-TC-049 | stage 3 | The tables | integration | Read `information_schema.TABLES` | The 13 tables, InnoDB, utf8mb4_0900_ai_ci | `schema` | pass (2026-12-03) |
+| STU-TC-050 | stage 3 | No constraint without a proof | integration | Compare the CHECKs, unique indexes and keys in the database with the lists of the tests above | The lists are equal | `schema` | pass (2026-12-03) |
+| STU-TC-051 | stage 3 | No trigger without a proof | integration | The same for triggers | The lists are equal: 27 | `schema` | pass (2026-12-03) |
+| STU-TC-052 | stage 3 | Required columns | integration | Store NULL in every NOT NULL column without a default | MySQL refuses each | `schema` | pass (2026-12-03) |
+| STU-TC-053 | stage 3 | School isolation, links (DEC-002) | integration | Two schools with their own staff. For 17 links between two rows: A points to B's row and B to A's, on insert and on update | All refused; the own row is accepted | `isolation` | pass (2026-12-03) |
+| STU-TC-054 | stage 3 | School isolation, "who did it" (STU-BR-85) | integration | The same for the 9 columns with the other school's account | All refused by the trigger | `isolation` | pass (2026-12-03) |
+| STU-TC-055 | stage 3 | A super admin account as "who did it" | integration | Store an account without a school in the 9 columns | All refused | `isolation` | pass (2026-12-03) |
+| STU-TC-056 | stage 3 | No link without a proof | integration | Compare the two lists above with every foreign key except those to `schools` | The lists are equal | `isolation` | pass (2026-12-03) |
+| STU-TC-057 | stage 3 | 10 people register into 3 free seats, with the protocol (STU-BR-04, 72) | integration | 10 real connections started together, 20 rounds | 3 students with the lowest free roll numbers and consecutive admission numbers; 7 clean refusals that leave no student, parent, guardian or number | `concurrency` | pass (2026-12-03) |
+| STU-TC-058 | stage 3 | The same without a lock or check, each its own roll number | integration | 20 rounds | Never more than 3 held seats | `concurrency` | pass (2026-12-03) |
+| STU-TC-059 | stage 3 | The same, everyone the same roll number | integration | 20 rounds | Exactly 1 held seat | `concurrency` | pass (2026-12-03) |
+| STU-TC-060 | stage 3 | The same, everyone tries 1 to 70 | integration | 20 rounds | Never more than 3 held seats | `concurrency` | pass (2026-12-03) |
+| STU-TC-061 | stage 3 | Two people register one draft (STU-BR-73 to 77) | integration | Started together with the same version, 20 rounds | One student; the other person gets "not found"; the draft is gone; the document is verified with the person | `concurrency` | pass (2026-12-03) |
+| STU-TC-062 | stage 3 | Register and save of one draft | integration | Started together with the same version, each a moment earlier in turn, 20 rounds | The first wins. Either the registration is refused because the draft changed, or the save gets "not found" | `concurrency` | pass (2026-12-03) |
+| STU-TC-063 | stage 3 | 10 saves with the same version | integration | Draft, student details and guardians, 20 rounds each | One wins; 9 are refused; the version is raised by 1 | `concurrency` | pass (2026-12-03) |
+| STU-TC-064 | stage 3 | The primary contact changes (STU-BR-27) | integration | A has slot 1, B slot 2, C becomes the primary contact; then use the old version again | C 1, A 2, B none; the old version is refused | `concurrency` | pass (2026-12-03) |
+| STU-TC-065 | stage 3 | 10 registrations with the same new mobile (STU-BR-22) | integration | Started together, 20 rounds | One student and one parent; 9 are refused with the parent's name | `concurrency` | pass (2026-12-03) |
+| STU-TC-066 | stage 3 | Two class changes of one student | integration | Started together, for today and for a later date, 20 rounds each | The later one replaces the earlier one: two placements, one new seat, the person recorded | `concurrency` | pass (2026-12-03) |
+| STU-TC-067 | stage 3 | Class changes in both directions between two sections | integration | 10 students, started together, 20 rounds | All succeed, no raw error, the seats are right | `concurrency` | pass (2026-12-03) |
+| STU-TC-068 | stage 3 | A transfer is cancelled, or a class change undone, while someone takes the seat at midnight | integration | 60 rounds each | Never both | `concurrency` | pass (2026-12-03) |
+| STU-TC-069 | stage 3 | The counter from 10 connections | integration | 300 transactions, 100 rolled back | 1 to 200, no number twice, no gap | `concurrency` | pass (2026-12-03) |
+| STU-TC-070 | stage 3 | TC numbers (STU-BR-49) | integration | Transfer, cancel, transfer again; a transfer without a TC | The cancelled number is never given again; no TC takes no number | `concurrency` | pass (2026-12-03) |
+| STU-TC-071 | stage 3 | One temporary upload attached 10 times | integration | Also by another person, and after 24 hours | Attached once (20 rounds), only by its uploader, only within 24 hours | `concurrency` | pass (2026-12-03) |
+| STU-TC-072 | stage 3 | The same CSV imported twice, one of them by two processes | integration | 20 rounds | Each child once; each failed row is listed once; `processed_rows` is right | `concurrency` | pass (2026-12-03) |
+| STU-TC-073 | stage 3 | 400 mixed actions | integration | Register, change class today or later, undo, transfer, cancel, at random on 10 connections | Only clean refusals; afterwards no seat or number is wrong | `concurrency` | pass (2026-12-03) |
+| STU-TC-074 | stage 3 | "Today" of the school | integration | Several time zones, daylight saving, a leap day | The date on the school's wall clock | `dates` | pass (2026-12-03) |
+| STU-TC-075 | stage 3 | A seat after the last day | integration | Read and take the seat one second before and after the school's midnight | Free from the day after, with no job running | `dates` | pass (2026-12-03) |
+| STU-TC-076 | stage 3 | Cancelling a transfer (STU-BR-45, 83) | integration | Last second of the last day, and one second later | Allowed, then refused; after it nothing can change | `dates` | pass (2026-12-03) |
+| STU-TC-077 | stage 3 | A waiting class change | integration | One second before and after midnight | Old class until then, both seats held, undo possible until then | `dates` | pass (2026-12-03) |
+| STU-TC-078 | stage 3 | "Today" in a form | integration | A moment when the school's date and the UTC date differ | The school's date decides | `dates` | pass (2026-12-03) |
+| STU-TC-079 | stage 3 | A draft after 90 days | integration | One second before and after, without the clean-up | Gone for readers at that moment | `dates` | pass (2026-12-03) |
+| STU-TC-080 | stage 3 | A student of the next session | integration | Register for the next session | Admission date is its first day; the number has its year | `dates` | pass (2026-12-03) |
+| STU-TC-081 | stage 3 | Columns of the 13 models | integration | Compare with `information_schema.COLUMNS` | Same columns, types, ENUM values and NULL | `models` | pass (2026-12-03) |
+| STU-TC-082 | stage 3 | Generated and ASCII columns | integration | Read `information_schema` | Generated ones are VIRTUAL and in no model; storage keys are ASCII | `models` | pass (2026-12-03) |
+| STU-TC-083 | stage 3 | Defaults | integration | Compare models and database | Equal | `models` | pass (2026-12-03) |
+| STU-TC-084 | stage 3 | `LIMITS.students` | integration | Compare with column lengths and CHECKs | Equal | `models` | pass (2026-12-03) |
+| STU-TC-085 | stage 3 | Reading and writing through Sequelize | integration | Create a row in each table and load every association | All work | `models` | pass (2026-12-03) |
+| STU-TC-086 | stage 3 | `down` | integration | Undo the 7 migrations on the `_test` database | Exactly auth's tables are left, unchanged | `migrations` | pass (2026-12-03) |
+| STU-TC-087 | stage 3 | A failed `up` | integration | Each migration fails at its first and at its last step, then runs again | Nothing is left behind; the second run works | `migrations` | pass (2026-12-03) |
+| STU-TC-088 | stage 3 | `down` and `up` | integration | Compare tables, columns, indexes, keys, CHECKs and triggers before and after | Exactly equal | `migrations` | pass (2026-12-03) |
+| STU-TC-089 | stage 3 | A table that already exists | integration | Run `up` while its first table is there | It fails by name ("table grades already exists") and the schema is unchanged | `migrations` | pass (2026-12-03) |
+| STU-TC-090 | stage 3 | Student list with 5,000 students | integration | `EXPLAIN ANALYZE` per sort, search and count | Times in `docs/modules/students/db.md`, Student list; a wide upper limit in the test | `list` | pass (2026-12-03) |
+| STU-TC-091 | stage 3 | The list is right | integration | Compare pages, order and count with the known data | Equal; no row of the other school | `list` | pass (2026-12-03) |
+| STU-TC-092 | stage 3 | Sample data | integration | Run the seeder | It shows every state: full section, one free seat, waiting change, leaving, left, cancelled, imported | `sampleSeed` | pass (2026-12-03) |
+| STU-TC-093 | stage 3 | Undo of the sample data | integration | Add rows by hand, then undo students and auth | Nothing of the sample schools is left, also no file | `sampleSeed` | pass (2026-12-03) |
+| STU-TC-094 | stage 3 | Protection of the seeder | integration | Another database name; production | Refused before any write | `sampleSeed` | pass (2026-12-03) |
 
 ## Validation parity
 
-For every form field rule: the same invalid input, the message from `shared/`, and the three places it was checked.
-
-| Field | Invalid input | Shared message key | Schema test (shared) | API test (`error.fields`) | UI test (on screen) |
-| ----- | ------------- | ------------------ | -------------------- | ------------------------- | ------------------- |
+None yet. The Joi schemas and messages come in stage 4, the API in stage 5 and the forms in stage 6.
 
 ## Not tested
 
-<What could not be tested and why, so nobody assumes it was.>
+- **Services, API and screens:** they do not exist yet. The rules that only a service can enforce are marked "Service" in `docs/modules/students/db.md`.
+- **MySQL 8.4:** only 8.0.45 was used.
+- **A database account with few privileges:** the migrations ran as the local test account only (see `docs/ARCHITECTURE.md`).
+- **The development database:** it was not migrated or seeded.
+- **A parent's mobile cleared while app access is given at the same moment:** the triggers cannot see each other's open transaction. The Parents module must lock the parent's row first, and test it.
+- **At the same moment:** two people linking guardians to one student with different versions, and replacing a file.
+- **A save in which nothing changed, and the clean-up jobs** (drafts, uploads, imports): stage 5.
+- **List times** are for the server alone, on one laptop, with warm memory.

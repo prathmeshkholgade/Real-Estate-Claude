@@ -8,6 +8,7 @@
 // sample account that password. Without it the accounts have no password and must use the
 // invitation (set-password) flow, like real new staff accounts.
 const bcrypt = require('bcryptjs');
+const { deleteStudentFiles, deleteStudentsData } = require('../helpers/deleteStudentsData.cjs');
 
 const SCHOOL = {
   slug: 'greenfield',
@@ -164,7 +165,19 @@ module.exports = {
   async down(queryInterface) {
     assertNotProduction(queryInterface);
     const q = queryInterface.sequelize;
+    // Students registered by hand in the sample school would block the deletes below (FK RESTRICT).
+    // The students sample (20261203170000) is undone before this one, see db:seed:sample:undo.
+    const hasStudents = await queryInterface.tableExists('students');
+    let studentFiles = [];
     await q.transaction(async (transaction) => {
+      if (hasStudents) {
+        const run = (sql, replacements) => q.query(sql, { replacements, transaction });
+        const [schools] = await run('SELECT id FROM schools WHERE slug = ?', [SCHOOL.slug]);
+        studentFiles = await deleteStudentsData(
+          run,
+          schools.map((school) => school.id),
+        );
+      }
       const schoolEmails = ACCOUNTS.filter(([role]) => role !== 'super_admin').map((a) => a[2]);
       const platformEmails = ACCOUNTS.filter(([role]) => role === 'super_admin').map((a) => a[2]);
       // Only the sample school's rows and the sample super admin: never an account of another
@@ -193,5 +206,6 @@ module.exports = {
         transaction,
       });
     });
+    await deleteStudentFiles(studentFiles);
   },
 };

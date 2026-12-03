@@ -1,6 +1,6 @@
 # students: the student record
 
-> **Status: stage 1 approved (2026-12-03)**, including the additions the developer asked for: editing a student and correcting guardians (STU-BR-57 to 67). STU-BR-68 to 71 are **proposed** and shown with stage 3.
+> **Status: stage 1 (spec) and stage 2 (pages) approved, stage 3 (database design) approved, all on 2026-12-03.** The spec includes the rules added after stage 1: STU-BR-57 to 85.
 
 Prefix `STU`. Branch `feature/students`. Board: [docs/execution/students/](../../execution/students/README.md).
 
@@ -47,7 +47,7 @@ Staff of a school register students, place them in a class, keep their details, 
 | The TC file and its preview | Documents (R1-Q6) |
 | "Message guardians" and "Message" | Communication (R1-Q3) |
 | App invitations, parent accounts, SMS and notifications | Parent app, Notifications (R1-Q8, R2-Q18) |
-| Re-admitting a student who left | Later; the tables allow it (R2-Q27) |
+| Re-admitting a student who left, also after a transfer entered by mistake (it cannot be cancelled after the last day, STU-BR-47) | Later, and a go-live condition (developer, 2026-12-03). It needs no table change now (R2-Q27) |
 
 Parts that wait are hidden, not shown disabled (R1-Q3).
 
@@ -121,7 +121,7 @@ Import
 - STU-BR-38: Nothing is saved until the person chooses to import. Valid rows can be imported without the wrong ones (AD-STU-08 / Errors found). Students go into the current or the next session (R2-Q31).
 - STU-BR-39: Nationality and address stay empty ("Not added") for imported students (R2-Q29).
 - STU-BR-40: Checking and importing run on the server, so the person may leave the page and see the progress when they return (R2-Q31).
-- STU-BR-41: The uploaded CSV is deleted as soon as the import finishes; the error report is kept 30 days (R2-Q31). A file that is checked but never imported is deleted after 24 hours (approved with stage 1).
+- STU-BR-41: The uploaded CSV is deleted as soon as the import finishes; the error report is kept 30 days (R2-Q31), and the import record is deleted with it. The students stay (developer, 2026-12-03). A file that is checked but never imported is deleted after 24 hours (approved with stage 1).
 
 Class change
 
@@ -167,12 +167,32 @@ Correcting guardians (approved by the developer, 2026-12-03)
 - STU-BR-66: A parent's own details, including a wrong phone number, are corrected in the **Parents** module, because siblings share the record. Until then a wrong number cannot be corrected in the system, so Parents is a go-live condition.
 - STU-BR-67: Unlinking a wrongly linked parent belongs to the **Parents** module (`parents.unlink`, with a confirmation, BR-PAR-02). It must keep STU-BR-24: the only guardian cannot be unlinked, and a primary contact only after another guardian has taken over. App access that becomes free goes to the next guardian with a mobile number (STU-BR-26).
 
-Draft addresses and files before Register (STU-BR-68 is the developer's, 2026-12-03; 69 to 71 are **proposed**)
+Draft addresses and files before Register (approved by the developer, 2026-12-03)
 
 - STU-BR-68: A saved draft has its own address. Reloading or sharing it reopens the same draft, only for people with `students.create` in the same school. For another school, or once the draft is registered or deleted, it answers "not found". Student data is never written to localStorage or sessionStorage.
 - STU-BR-69: In a saved draft, Continue also saves the step. A reload therefore loses at most what was typed in the step on screen.
 - STU-BR-70: Before the first save, entries are only in the page's memory. The browser warns before a reload or closing the tab. If the person goes on, the entries are gone and registration starts again at step 1, empty. A later step opened without entries also leads to step 1.
 - STU-BR-71: A file chosen in step 4 is uploaded to the server's private storage at once. Until Save as draft or Register it is a temporary upload: only the person who uploaded it can use it, and it belongs to no draft or student. Saving or registering attaches it. A removed file is deleted at once, and one never attached is deleted after 24 hours.
+
+Two people on one record (approved by the developer, 2026-12-03; message texts in [db.md](db.md), "Message texts")
+
+- STU-BR-72: A draft save or a student edit is refused if someone else's save came after the page read the record. Nothing is saved, the entries stay on screen, and the message says who changed it and when. The same holds for the same person in another tab.
+- STU-BR-73: Registering or deleting a draft also needs its latest version. A draft can be registered only once.
+- STU-BR-74: Document, class, transfer and guardian changes never cause a student edit to be refused as changed, and an edit never causes them to be refused as changed.
+- STU-BR-75: Changing a relationship or the primary contact is refused if the student's guardians changed after the page read them.
+- STU-BR-76: If a draft was registered or deleted meanwhile, saving it answers "not found" and the entries stay on screen.
+- STU-BR-77: "Last updated by" changes only when personal details are saved, and the 90 days of a draft restart only when something in the draft was changed.
+
+Added with the database approval (developer, 2026-12-03)
+
+- STU-BR-78: A class teacher sees the students of their section in the current session only, not the new admissions of their section in the next session.
+- STU-BR-79: If the section of a draft belongs to a past session, the class must be chosen again before registering.
+- STU-BR-80: Register repeats the duplicate check. If it finds a match the person has not confirmed, the warning of STU-BR-19 appears again and nothing is saved, so a second click after a lost connection does not create the student twice.
+- STU-BR-81: A class change to the section the student is already in is refused.
+- STU-BR-82: The last day of a transfer may be before the admission date, for a child who never starts.
+- STU-BR-83: Once a student has left, guardians and documents cannot be changed either (STU-BR-45).
+- STU-BR-84: If an existing parent without an address is chosen as first guardian, the wizard asks for the address. It is saved on the parent only where it is empty; an address that exists is never changed here.
+- STU-BR-85: The system records who confirmed and who cancelled a transfer, who changed a class, who corrected a guardian link and who verified a document. No screen shows it yet.
 
 ## Differences from Figma
 
@@ -309,7 +329,5 @@ Assumptions (reversible):
 
 - A transfer's last day is not after the end of the student's current session.
 - A planned class change dated after the last day of a transfer is dropped when the transfer takes effect.
-
-Waiting for the developer: STU-BR-69 to 71 (with stage 3).
 
 Open for the designer: STU-Q-001, 003, 004, 006 and 007, and the approved texts of STU-Q-002 and 005.

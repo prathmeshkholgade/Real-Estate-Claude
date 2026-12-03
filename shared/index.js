@@ -35,3 +35,16 @@ export {
   AUTH_RULES,
   toIdentifierLookup,
 } from './src/constants/auth.js';
+export {
+  GRADE_LEVELS,
+  GENDERS,
+  BLOOD_GROUPS,
+  MOTHER_TONGUES,
+  RELIGIONS,
+  RELATIONSHIPS,
+  TRANSFER_REASONS,
+  DOCUMENT_TYPES,
+  DOCUMENT_FILE_TYPES,
+  STUDENT_IMPORT_STATUSES,
+  SCHOOL_COUNTERS,
+} from './src/constants/students.js';

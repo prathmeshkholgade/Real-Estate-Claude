@@ -30,4 +30,19 @@ export const LIMITS = {
     resetTokenLength: 64, // 32 random bytes, hex; password_reset_tokens.token_hash holds its hash
     twoStepCodeLength: 6, // AUTH-BR-14
   },
+  // students (docs/modules/students/db.md, L.*; migrations 202612031600*). Names, mobile and email
+  // use the auth limits. Checked against information_schema by STU-TC-084.
+  students: {
+    occupationMax: 100, // parents.occupation VARCHAR(100)
+    addressMax: 300, // parents.address VARCHAR(300)
+    previousSchoolMax: 150, // students.previous_school VARCHAR(150)
+    newSchoolMax: 150, // student_transfers.new_school VARCHAR(150)
+    medicalNoteMax: 1000, // students.medical_note VARCHAR(1000)
+    fileNameMax: 255, // student_documents.file_name, student_imports.file_name VARCHAR(255)
+    sectionCapacityMin: 1, // STU-BR-07, chk_sections_capacity
+    sectionCapacityMax: 60,
+    sectionCapacityDefault: 40, // sections.capacity DEFAULT
+    documentMaxBytes: 5 * 1024 * 1024, // STU-BR-50, chk_student_documents_size
+    importMaxRows: 2000, // STU-BR-32, chk_student_imports_rows
+  },
 };

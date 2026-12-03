@@ -68,3 +68,22 @@ Use one entry per meaningful decision that changes more than one module. Decisio
 - Decision: The students module creates `grades`, `sections`, `student_enrolments`, `parents` and `student_guardians`. Grades and sections get read-only endpoints and sample data there. The later modules add the screens and their own columns through new migrations. The table for year levels is `grades`, and "class" always means grade plus section. Classes & sections is the next module, and a real school cannot go live without it.
 - Alternatives considered: building Classes & sections first (a complete setup path, but delays students); storing guardians and class as plain text on the student (would have to be migrated later and breaks siblings).
 - Consequences/trade-offs: Until Classes & sections is done, grades and sections exist only as sample data in development and test. Later modules extend tables they did not create and never edit the students migration.
+
+## DEC-007: Students database: dates instead of a status, seats as unique roll numbers, school in every key
+
+- Status: Accepted (developer, 2026-12-03)
+- Date: 2026-12-03
+- Context: Students change class, leave and start on dates that are often in the future. Several people work in the same school at the same moment. A seat, an admission number or a child of another school must never be wrong, even if the code has a mistake. Details are in `docs/modules/students/db.md`.
+- Decision:
+  - **No status column and no nightly job.** The state and the class are read from placement and transfer dates, with "today" in the school's time zone.
+  - **Drafts have their own tables.** `students` holds only registered children, so its required columns can be NOT NULL.
+  - **A seat is a roll number.** It is unique per section while it is held, and a trigger refuses a number above the capacity. A section can therefore never hold too many students. The service also locks the section, to give the lowest free number.
+  - **The school is part of the foreign key**, `(school_id, id)`. This needs one extra unique index on `users` and on `academic_sessions` (new migration, auth's own migration is unchanged). Optional "who did it" links need `ON DELETE SET NULL`, which would also clear the school, so they use a plain key and a same-school trigger.
+  - **App access is a slot**, 1 or 2, unique per student. Slot 1 is the primary contact. This gives one primary contact and at most two parents with access, without counting.
+  - **Version numbers** on drafts and students stop one person from overwriting another. A student has two: one for the details, one for the guardians.
+  - **Who did it is recorded** for placements, guardian links, transfers (confirmed and cancelled), uploads and verifications, because it cannot be added for the past later. No screen shows the new ones yet.
+  - **Numbers come from a counter row** that is locked and raised in the same transaction, so a refused registration leaves no gap. Cancelled transfers stay, so their TC number is never given again.
+  - **READ COMMITTED with one fixed lock order**, and one retry after a deadlock. `backend/src/test/studentsProtocol.js` is the reference.
+  - Migrations use a small helper, `backend/src/migrations/lib/schemaKit.cjs`, which undoes a step that fails. Like a migration that has run, it is never edited.
+- Alternatives considered: a status column changed by a job (wrong until the job runs, and wrong in other time zones); counting seats in the service only (a forgotten lock overfills a section); triggers for every link to auth's tables (about 10 more, and more in each later module); `MAX(number) + 1` (two people get the same number); comparing `updated_at` instead of a version (two saves in one second look the same); a general audit log (more than the developer asked for).
+- Consequences/trade-offs: Lists join placements and transfers instead of reading a column; with 5,000 students a page takes about 50 ms on a developer laptop. 27 more triggers need the privileges described in `docs/ARCHITECTURE.md`. A super admin account cannot be recorded as "who did it" in a school. Who undid or replaced a waiting class change is not recorded, because that row is deleted. A verification cannot be withdrawn; the document is replaced instead. The Parents module must lock the parent's row before it clears a mobile number.

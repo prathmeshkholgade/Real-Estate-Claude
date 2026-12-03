@@ -71,27 +71,30 @@ const errorOf = async (promise) => {
   return 'no error';
 };
 
+// The database also holds the tables of later modules, which have their own tests.
+const AUTH_TABLES = [
+  'academic_sessions',
+  'auth_events',
+  'login_challenges',
+  'password_reset_tokens',
+  'permissions',
+  'refresh_tokens',
+  'role_permissions',
+  'roles',
+  'schools',
+  'sign_in_sessions',
+  'user_roles',
+  'users',
+];
+
 describe('auth schema: tables', () => {
   it('AUTH-TC-001 creates the 12 auth tables', async () => {
     const [rows] = await q(
       `SELECT TABLE_NAME AS name FROM information_schema.TABLES
-       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME NOT IN ('sequelize_meta', 'sequelize_data')
-       ORDER BY TABLE_NAME`,
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (?) ORDER BY TABLE_NAME`,
+      [AUTH_TABLES],
     );
-    expect(rows.map((r) => r.name)).toEqual([
-      'academic_sessions',
-      'auth_events',
-      'login_challenges',
-      'password_reset_tokens',
-      'permissions',
-      'refresh_tokens',
-      'role_permissions',
-      'roles',
-      'schools',
-      'sign_in_sessions',
-      'user_roles',
-      'users',
-    ]);
+    expect(rows.map((r) => r.name)).toEqual(AUTH_TABLES);
   });
 });
 
@@ -989,13 +992,16 @@ describe('auth schema: isolation triggers and remaining constraints', () => {
   it('AUTH-TC-045 the migration creates exactly the 25 CHECK constraints and the 9 triggers', async () => {
     const [checks] = await q(
       `SELECT COUNT(*) AS n FROM information_schema.TABLE_CONSTRAINTS
-       WHERE TABLE_SCHEMA = DATABASE() AND CONSTRAINT_TYPE = 'CHECK'`,
+       WHERE TABLE_SCHEMA = DATABASE() AND CONSTRAINT_TYPE = 'CHECK' AND TABLE_NAME IN (?)`,
+      [AUTH_TABLES],
     );
     expect(Number(checks[0].n)).toBe(25);
     const [triggers] = await q(
       `SELECT TRIGGER_NAME AS name, ACTION_TIMING AS timing, EVENT_MANIPULATION AS event,
               EVENT_OBJECT_TABLE AS tbl
-       FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() ORDER BY TRIGGER_NAME`,
+       FROM information_schema.TRIGGERS
+       WHERE TRIGGER_SCHEMA = DATABASE() AND EVENT_OBJECT_TABLE IN (?) ORDER BY TRIGGER_NAME`,
+      [AUTH_TABLES],
     );
     expect(triggers.map((r) => `${r.name} ${r.timing} ${r.event} ${r.tbl}`)).toEqual([
       'trg_academic_sessions_school_id_immutable BEFORE UPDATE academic_sessions',

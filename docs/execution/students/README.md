@@ -1,6 +1,19 @@
 # students: execution board
 
-Prefix `STU`. Branch `feature/students`. Spec: [docs/modules/students/README.md](../../modules/students/README.md) (stages 1 and 2 approved). Rules: [issue-tracker.md](../../agents/issue-tracker.md).
+Prefix `STU`. Branch `feature/students`. Spec: [docs/modules/students/README.md](../../modules/students/README.md) (stages 1 and 2 approved, database design approved). Rules: [issue-tracker.md](../../agents/issue-tracker.md).
+
+## Build plan (developer, 2026-12-03: two parts)
+
+The database covers both parts. Each part has its own API contract, tickets, build, browser tests and review.
+
+| Part | Contains |
+| ---- | -------- |
+| 1. Register and find students | Sidebar, top bar and "Log out" in the user menu; shared components; student list with search, filters and export; registration with drafts, guardians, class and documents; profile pages with documents |
+| 2. Everything else | CSV import; class change and undo; transfer and cancel; linking a parent and correcting guardians; editing a student (API now, the screen waits for STU-Q-001) |
+
+- Inside a part: contract and shared pieces first, one at a time; then independent tickets in parallel.
+- The developer is asked to approve each part's contract with its texts, and to try each finished part. In between only if a rule or table must change, or something is blocked.
+- Nothing is merged into `testing` until the developer asks. Part 1 alone is not for a real school ("Go-live conditions" in [PROJECT.md](../../PROJECT.md)).
 
 ## Tickets
 
@@ -26,6 +39,7 @@ Answered: [STU-Q-002](questions/STU-Q-002-third-guardian-message.md) (text for a
 | A wrong parent phone number cannot be corrected, and a wrongly linked parent cannot be unlinked (STU-BR-66, 67) | Developer, 2026-12-03: wait for the Parents module, which is a go-live condition | Nothing |
 | Full promotion after Results and Fees, or a simpler one earlier | Open: "Open decision" in [PROJECT.md](../../PROJECT.md) | The tables support both |
 | No real school goes live before the go-live conditions are met | Developer, 2026-12-03: "Go-live conditions" in [PROJECT.md](../../PROJECT.md) | Sample data in development and tests |
+| A student who left cannot come back, and a transfer cannot be cancelled after the last day | Developer, 2026-12-03: re-admission is a go-live condition; no table change now | Nothing |
 | How long records of students who left are kept | Open for the school's data protection owner; no effect on the tables | They are kept |
 | "Log out" moves from Home into the user menu, with the auth tests that use it | Developer, 2026-12-03 ([figma.md](../../modules/students/figma.md), "App shell") | The button stays on Home until the shell is built |
 
