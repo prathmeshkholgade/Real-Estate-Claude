@@ -1,6 +1,6 @@
 # students: the student record
 
-> **Status: stage 1 approved (2026-12-03)**, including the additions the developer asked for: editing a student and correcting guardians (STU-BR-57 to 67).
+> **Status: stage 1 approved (2026-12-03)**, including the additions the developer asked for: editing a student and correcting guardians (STU-BR-57 to 67). STU-BR-68 to 71 are **proposed** and shown with stage 3.
 
 Prefix `STU`. Branch `feature/students`. Board: [docs/execution/students/](../../execution/students/README.md).
 
@@ -167,6 +167,13 @@ Correcting guardians (approved by the developer, 2026-12-03)
 - STU-BR-66: A parent's own details, including a wrong phone number, are corrected in the **Parents** module, because siblings share the record. Until then a wrong number cannot be corrected in the system, so Parents is a go-live condition.
 - STU-BR-67: Unlinking a wrongly linked parent belongs to the **Parents** module (`parents.unlink`, with a confirmation, BR-PAR-02). It must keep STU-BR-24: the only guardian cannot be unlinked, and a primary contact only after another guardian has taken over. App access that becomes free goes to the next guardian with a mobile number (STU-BR-26).
 
+Draft addresses and files before Register (STU-BR-68 is the developer's, 2026-12-03; 69 to 71 are **proposed**)
+
+- STU-BR-68: A saved draft has its own address. Reloading or sharing it reopens the same draft, only for people with `students.create` in the same school. For another school, or once the draft is registered or deleted, it answers "not found". Student data is never written to localStorage or sessionStorage.
+- STU-BR-69: In a saved draft, Continue also saves the step. A reload therefore loses at most what was typed in the step on screen.
+- STU-BR-70: Before the first save, entries are only in the page's memory. The browser warns before a reload or closing the tab. If the person goes on, the entries are gone and registration starts again at step 1, empty. A later step opened without entries also leads to step 1.
+- STU-BR-71: A file chosen in step 4 is uploaded to the server's private storage at once. Until Save as draft or Register it is a temporary upload: only the person who uploaded it can use it, and it belongs to no draft or student. Saving or registering attaches it. A removed file is deleted at once, and one never attached is deleted after 24 hours.
+
 ## Differences from Figma
 
 "Until" means the difference ends when the named module exists.
@@ -233,7 +240,7 @@ Written in stage 4. Fixed now:
 
 ## UI/design references
 
-Page registry: stage 2 (`figma.md`). Open design questions: the board.
+Page registry: [figma.md](figma.md). Open design questions: the board.
 
 ## Dependencies
 
@@ -303,4 +310,6 @@ Assumptions (reversible):
 - A transfer's last day is not after the end of the student's current session.
 - A planned class change dated after the last day of a transfer is dropped when the transfer takes effect.
 
-Open for the designer: STU-Q-001, 003, 004 and 006, and the approved texts of STU-Q-002 and 005.
+Waiting for the developer: STU-BR-69 to 71 (with stage 3).
+
+Open for the designer: STU-Q-001, 003, 004, 006 and 007, and the approved texts of STU-Q-002 and 005.

@@ -1,6 +1,6 @@
 # students: execution board
 
-Prefix `STU`. Branch `feature/students`. Spec: [docs/modules/students/README.md](../../modules/students/README.md) (stage 1 approved). Rules: [issue-tracker.md](../../agents/issue-tracker.md).
+Prefix `STU`. Branch `feature/students`. Spec: [docs/modules/students/README.md](../../modules/students/README.md) (stages 1 and 2 approved). Rules: [issue-tracker.md](../../agents/issue-tracker.md).
 
 ## Tickets
 
@@ -14,6 +14,7 @@ None yet (stage 5).
 | [STU-Q-003](questions/STU-Q-003-drafts-on-student-list.md) | The status filter (Enrolled, Drafts, Left) is missing on the student list | designer | the drafts and left parts of the list screen |
 | [STU-Q-004](questions/STU-Q-004-figma-text-corrections.md) | Figma texts that contradict the decided rules | designer | nothing |
 | [STU-Q-006](questions/STU-Q-006-missing-controls.md) | Controls the rules need but Figma does not have: session field, delete draft, cancel transfer, correct a guardian link, verify document and others | designer | each control only |
+| [STU-Q-007](questions/STU-Q-007-missing-states.md) | States without a frame: open menus, some field errors, failed saves, two profile badges | designer | nothing: built from library components meanwhile, texts approved in stage 4 |
 
 Answered: [STU-Q-002](questions/STU-Q-002-third-guardian-message.md) (text for a guardian linked without app access; the designer still updates AD-STU-17), [STU-Q-005](questions/STU-Q-005-proposed-texts.md) (texts approved; the designer still updates Figma).
 
@@ -26,6 +27,7 @@ Answered: [STU-Q-002](questions/STU-Q-002-third-guardian-message.md) (text for a
 | Full promotion after Results and Fees, or a simpler one earlier | Open: "Open decision" in [PROJECT.md](../../PROJECT.md) | The tables support both |
 | No real school goes live before the go-live conditions are met | Developer, 2026-12-03: "Go-live conditions" in [PROJECT.md](../../PROJECT.md) | Sample data in development and tests |
 | How long records of students who left are kept | Open for the school's data protection owner; no effect on the tables | They are kept |
+| "Log out" moves from Home into the user menu, with the auth tests that use it | Developer, 2026-12-03 ([figma.md](../../modules/students/figma.md), "App shell") | The button stays on Home until the shell is built |
 
 ## Decisions
 
