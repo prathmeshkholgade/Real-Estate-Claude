@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { authMessages, formatMessage, toIdentifierLookup } from '@real-estate/shared';
+import { AUTH_EVENTS, authMessages, formatMessage, toIdentifierLookup } from '@real-estate/shared';
 import { env } from '../../config/env.js';
 import { AppError } from '../../utils/AppError.js';
 import { hashPassword, verifyPassword } from '../../utils/password.js';
@@ -90,11 +90,11 @@ const lockEnd = (now, lockMinutes) =>
 // answers 423, like any attempt during the lock (AUTH-BR-10). No row (an unknown identifier, or an
 // account deleted after the lookup): only `login_failed` without an account, then 401.
 const refusedLocked = (row, event) => ({
-  events: [event('login_refused_locked')],
+  events: [event(AUTH_EVENTS.LOGIN_REFUSED_LOCKED)],
   outcome: { lockedUntil: row.lockedUntil },
 });
 const noAccount = (event) => ({
-  events: [event('login_failed', { userId: null })],
+  events: [event(AUTH_EVENTS.LOGIN_FAILED, { userId: null })],
   outcome: { gone: true },
 });
 
@@ -110,14 +110,14 @@ const onWrongPassword =
       const lockedUntil = lockEnd(now, lockSettings.lockMinutes);
       return {
         changes: { failedLoginCount: 0, lockedUntil },
-        events: [event('login_failed'), event('account_locked')],
+        events: [event(AUTH_EVENTS.LOGIN_FAILED), event(AUTH_EVENTS.ACCOUNT_LOCKED)],
         outcome: { lockedUntil },
       };
     }
     // An expired lock is cleared together with the new count.
     return {
       changes: { failedLoginCount: count, lockedUntil: null },
-      events: [event('login_failed')],
+      events: [event(AUTH_EVENTS.LOGIN_FAILED)],
       outcome: { lockedUntil: null },
     };
   };
@@ -196,7 +196,7 @@ export const verifyCredentials = async ({
   // more than the 423 itself does (only a found account can be locked; accepted risk, README
   // AUTH-BR-04 note).
   if (account && isLocked(account.lockedUntil, clock())) {
-    await repository.recordAuthEvent(event('login_refused_locked'));
+    await repository.recordAuthEvent(event(AUTH_EVENTS.LOGIN_REFUSED_LOCKED));
     throw lockedError(account.lockedUntil);
   }
 

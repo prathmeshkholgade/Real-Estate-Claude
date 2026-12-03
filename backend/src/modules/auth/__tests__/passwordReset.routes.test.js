@@ -17,6 +17,7 @@ import { createAuthRouter } from '../auth.routes.js';
 import { verifyCredentials } from '../credentials.service.js';
 import { forgotPassword } from '../passwordReset.service.js';
 import { signIn } from '../signIn.service.js';
+import { startTwoStep } from '../twoStep.service.js';
 
 const { School, User, AuthEvent, SignInSession, PasswordResetToken, LoginChallenge } = models;
 const app = createApp();
@@ -225,11 +226,13 @@ describe('POST /password/forgot: the same work for every case (AUTH-TC-341, timi
     return seen.map((sql) => /^[A-Za-z]+/.exec(sql.trim())?.[0].toUpperCase() ?? '');
   };
 
-  test('unknown, disabled, not-staff, no-password and limited send the statements of a sent link', async () => {
+  test('unknown, disabled, not-staff, no-password, no-email and limited send the statements of a sent link', async () => {
     const user = await makeAccount();
     const disabled = await makeAccount(schoolA, { status: 'disabled' });
     const parent = await makeAccount(schoolA, { roles: ['parent'] });
     const noPassword = await makeAccount(schoolA, { withPassword: false });
+    const noEmail = await makeAccount();
+    await User.update({ email: null }, { where: { id: noEmail.id } });
     const limited = await makeAccount();
     for (let i = 0; i < 3; i += 1) await requestLink(limited);
 
@@ -247,6 +250,7 @@ describe('POST /password/forgot: the same work for every case (AUTH-TC-341, timi
       disabled.email,
       parent.email,
       noPassword.email,
+      noEmail.staffId,
       limited.email,
     ]) {
       expect(await statementsOf(() => forgot(identifier))).toEqual(asRead);
@@ -574,6 +578,68 @@ describe('review fixes: a reset cuts out old-password sign-ins (AUTH-TC-349, rev
     const done = await signIn({ user: fresh, school: portal.school, keepLoggedIn: false });
     expect(typeof done.body.accessToken).toBe('string');
     expect(JSON.stringify(done.body)).not.toMatch(/passwordStamp|passwordHash/);
+  });
+});
+
+describe('review fix: a reset between the password check and the two-step start (AUTH-TC-400)', () => {
+  test('401 INVALID_CREDENTIALS, no attempt, no event, no SMS; an unchanged password still starts one', async () => {
+    const admin = await makeAccount(schoolA, {
+      roles: ['school_admin'],
+      mobile: `+9162${String(Date.now()).slice(-6)}${seq % 10}${Math.floor(Math.random() * 10)}`,
+    });
+    const token = await requestLink(admin);
+    const portal = { kind: 'school', school: schoolA.get({ plain: true }) };
+    const check = (password) =>
+      verifyCredentials({ portal, identifier: admin.email, password, context: { ip: '::1' } });
+    const sent = [];
+    const start = (user) =>
+      startTwoStep({
+        user,
+        school: portal.school,
+        context: { ip: '::1' },
+        sms: { send: async (message) => sent.push(message) },
+      });
+
+    const verified = await check(PASSWORD);
+    // The reset commits now: after bcrypt, before the attempt is written.
+    expect((await reset(token)).status).toBe(200);
+    const before = await typesOf(admin.id);
+
+    // The same answer as a wrong password.
+    const wrong = await login(admin, 'Not-the-password-1');
+    await User.update({ failedLoginCount: 0 }, { where: { id: admin.id } });
+    const refused = await start(verified).catch((err) => err);
+    expect(refused).toMatchObject({
+      code: 'INVALID_CREDENTIALS',
+      status: 401,
+      message: wrong.body.error.message,
+      details: wrong.body.error.details,
+    });
+    expect(sent).toEqual([]);
+    expect(await LoginChallenge.count({ where: { userId: admin.id } })).toBe(0);
+    expect(await typesOf(admin.id)).toEqual([...before, 'login_failed']); // the wrong login above
+
+    const started = await start(await check(NEW_PASSWORD));
+    expect(started.body.status).toBe('two_step_required');
+    expect(JSON.stringify(started.body)).not.toMatch(/passwordStamp|passwordHash/);
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe('review fix: forgot for an account without an email (AUTH-TC-401)', () => {
+  test('the generic answer, no link, reason no_email, an earlier link untouched', async () => {
+    const user = await makeAccount();
+    await requestLink(user);
+    const [earlier] = await linksOf(user.id);
+    await User.update({ email: null }, { where: { id: user.id } });
+    const res = await forgot(user.staffId);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(GENERIC);
+    expect(await linksOf(user.id)).toEqual([earlier]);
+    expect((await eventsOf(user.id)).map((e) => [e.eventType, e.reason])).toEqual([
+      ['password_reset_requested', null],
+      ['password_reset_requested', 'no_email'],
+    ]);
   });
 });
 

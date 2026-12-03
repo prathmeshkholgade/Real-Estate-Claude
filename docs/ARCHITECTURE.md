@@ -2,7 +2,7 @@
 
 ## Current state
 
-Project foundation (SETUP.md step 2b) plus the first `auth` backend pieces (AUTH-001): the portal resolution from the request host, the public branding endpoint, the auth rate limiter, the log-only SMS and email senders and the auth DB-error mapping.
+Project foundation (SETUP.md step 2b) plus the complete `auth` module: schools and branding, sign-in with two-step verification, lockout, sessions, roles and permissions, password reset, invitations and the platform portal. The forgot, reset, invitation and platform screens wait for Figma.
 
 ## Technology stack
 
@@ -116,7 +116,7 @@ Backend (`backend/.env`, names in `backend/env.example`, validated in `backend/s
 - `APP_PUBLIC_PORT` (optional, 1-65535; empty means none): the frontend's public port added to links in emails (`http://<slug>.localhost:5173/reset-password?token=…` in development). Leave it empty in production (standard https port)
 - `DEFAULT_SCHOOL_SLUG` (optional, development and tests only, refused in production; empty means unset; the reserved slugs `admin`, `www`, `api` are refused, from the one list in `backend/src/modules/auth/portal.constants.js` shared with the portal resolver): the school used for a host without a subdomain. The Playwright API server sets `DEFAULT_SCHOOL_SLUG=greenfield` and `APP_BASE_DOMAIN=localhost` (`e2e/playwright.config.js`)
 - `TRUST_PROXY` (default false): Express `trust proxy`; false, a hop count 1–10, or a comma-separated list of proxy addresses (`loopback`, `linklocal`, `uniquelocal`, IP or CIDR). `true` is refused. Decides whether `X-Forwarded-For` (per-IP rate limits) and `X-Forwarded-Host` (portal resolution) are trusted. The proxy must overwrite `Host` / `X-Forwarded-Host`, never append (see "Portal resolution")
-- `COOKIE_SECURE`: true in production (HTTPS-only cookies). HTTPS is required for every deployment outside localhost: the frontend's cross-tab refresh (AUTH-005) uses Web Locks, which browsers offer only in a secure context (developer, 2026-12-02)
+- `COOKIE_SECURE` (default `false` outside production; **must be `true` in production**, the API refuses to start otherwise): HTTPS-only cookies. HTTPS is required for every deployment outside localhost: the frontend's cross-tab refresh (AUTH-005) uses Web Locks, which browsers offer only in a secure context (developer, 2026-12-02)
 - `LOG_LEVEL`: pino level (forced to silent in tests)
 - `BODY_LIMIT`: JSON/form body size limit (default 100kb)
 - `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_MAX`: rate limits (per IP). Jest (`src/test/testEnv.js`) and the Playwright API server (`e2e/playwright.config.js`) set `AUTH_RATE_LIMIT_MAX=10000` so normal tests never get 429. The limiters use express-rate-limit's in-memory store, so the counts are per API instance: a shared store (for example Redis) is needed before running several API instances. `authLimiter` is attached to the sign-in routes from AUTH-002 (`createAuthRouter({ limiter })` in `backend/src/modules/auth/auth.routes.js`; a test passes a small limiter)

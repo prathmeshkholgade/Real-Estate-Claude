@@ -50,7 +50,9 @@ export const buildMe = (user, school, permissions) => ({
  * called by writeSignIn with the new session id). -> { record, result }:
  * record = the rows to write (repository.createSignIn / writeSignIn; the refresh token only as its
  * hash), result = { body, refreshCookie: { token, keepLoggedIn, expiresAt } } to answer once the
- * rows are committed. loadPermissions is replaceable for tests.
+ * rows are committed. A caller inside an open transaction MUST pass loadPermissions and
+ * findPreviousSession that read on that transaction (two-step verify); the defaults take their own
+ * connection. loadPermissions is also replaceable for tests.
  */
 // A real refresh token is a short JWT; a longer cookie value is ignored without hashing it.
 const MAX_REFRESH_TOKEN_LENGTH = 2048;
@@ -58,7 +60,7 @@ const MAX_REFRESH_TOKEN_LENGTH = 2048;
 // The sign-in session of the browser's current refresh cookie, if it belongs to this same account
 // (review C4): that older session is ended by the new sign-in (writeSignIn `endSessionId`). A
 // cookie of another account, or an unknown one, is left alone. -> session id | null
-const previousSessionOf = async (previousRefreshToken, userId) => {
+const previousSessionOf = async (previousRefreshToken, userId, findPreviousSession) => {
   if (
     typeof previousRefreshToken !== 'string' ||
     !previousRefreshToken ||
@@ -66,7 +68,7 @@ const previousSessionOf = async (previousRefreshToken, userId) => {
   ) {
     return null;
   }
-  const owner = await repository.findSessionOfRefreshToken(hashToken(previousRefreshToken));
+  const owner = await findPreviousSession(hashToken(previousRefreshToken));
   return owner && owner.userId === userId ? owner.signInSessionId : null;
 };
 
@@ -77,10 +79,11 @@ export const prepareSignIn = async ({
   context = {},
   now = new Date(),
   loadPermissions = repository.findPermissionCodes,
+  findPreviousSession = repository.findSessionOfRefreshToken,
   previousRefreshToken,
 }) => {
   const permissions = await loadPermissions(user.roles);
-  const endSessionId = await previousSessionOf(previousRefreshToken, user.id);
+  const endSessionId = await previousSessionOf(previousRefreshToken, user.id, findPreviousSession);
   const me = buildMe(user, school, permissions);
   const expiresAt = signInSessionExpiresAt({ keepLoggedIn, now });
   const refresh = signRefreshToken({ userId: user.id, expiresAt });

@@ -190,6 +190,7 @@ const runChild = (extraEnv) => {
       DEFAULT_SCHOOL_SLUG: '',
       APP_BASE_DOMAIN: 'schools.example',
       TRUST_PROXY: 'false',
+      COOKIE_SECURE: 'true',
       ENABLE_TEST_HOOKS: '',
       ...extraEnv,
     },

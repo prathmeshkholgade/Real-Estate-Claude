@@ -12,6 +12,8 @@ import { logger as appLogger } from '../../utils/logger.js';
 //   with a form for these fields adds its own wording.
 // - A second pending two-step attempt or live link (a concurrent insert) is 409 CONFLICT; the
 //   service may retry instead.
+// - The same role given to an account twice, or the same permission to a role twice (duplicate
+//   PRIMARY on user_roles / role_permissions), is 409 CONFLICT with the shared message only.
 // - The two-step counter CHECKs reached by a race are the business errors they guard.
 // - Same-school triggers and a missing FK target are an invalid reference: 404 NOT_FOUND (the same
 //   answer as for another school's record). A row still referenced (RESTRICT) is 409 CONFLICT.
@@ -38,6 +40,9 @@ const RULES = {
   chk_login_challenges_resends: as('TWO_STEP_RESEND_LIMIT'),
   trg_auth_events_same_school: as('NOT_FOUND'),
   trg_password_reset_tokens_same_school: as('NOT_FOUND'),
+  // The same role or permission given twice (composite primary keys of the link tables).
+  'user_roles.PRIMARY': as('CONFLICT'),
+  'role_permissions.PRIMARY': as('CONFLICT'),
 };
 
 // Every other constraint of the auth tables: a bug when it fires.
@@ -112,6 +117,13 @@ const mysqlErrorOf = (err) => {
   return raw && typeof raw.sqlMessage === 'string' ? raw : null;
 };
 
+// The table an INSERT, REPLACE or UPDATE statement writes to (Sequelize keeps the statement on the
+// MySQL error as `sql`), or null. Only the start of the statement is read, never its values.
+const writtenTableOf = (sql) =>
+  /^\s*(?:(?:INSERT|REPLACE)\s+(?:IGNORE\s+)?INTO|UPDATE)\s+(?:`?\w+`?\.)?`?(\w+)`?(?![\w.`])/i.exec(
+    sql ?? '',
+  )?.[1] ?? null;
+
 // -> { constraint, errno } or null
 const constraintOf = (raw) => {
   const msg = raw.sqlMessage;
@@ -123,8 +135,13 @@ const constraintOf = (raw) => {
   else if (raw.errno === ER_SIGNAL || raw.sqlState === '45000')
     match = /^(trg_[a-z0-9_]+):/.exec(msg);
   if (!match) return null;
-  // Duplicate-key names come as "<table>.<key>" on MySQL 8.
-  return { constraint: match[1].split('.').pop(), errno: raw.errno };
+  // Duplicate-key names come as "<table>.<key>" from MySQL 8.0.19, and as "<key>" alone on 8.0.16
+  // to 8.0.18 (also supported). A primary key is called PRIMARY on every table, so it keeps its
+  // table ("user_roles.PRIMARY"), taken from the failed statement when MySQL does not name it.
+  const table = match[1] === 'PRIMARY' ? writtenTableOf(raw.sql) : null;
+  const name = table ? `${table}.PRIMARY` : match[1];
+  const constraint = /\.PRIMARY$/.test(name) ? name : name.split('.').pop();
+  return { constraint, errno: raw.errno };
 };
 
 /**

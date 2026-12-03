@@ -1,4 +1,5 @@
 import {
+  AUTH_EVENTS,
   AUTH_RULES,
   SCHOOL_STATUSES,
   STAFF_ROLE_CODES,
@@ -136,7 +137,7 @@ export const createInvitation = async ({
 
   try {
     await recordAuthEvent({
-      eventType: 'invitation_sent',
+      eventType: AUTH_EVENTS.INVITATION_SENT,
       userId: user.id,
       schoolId: school.id,
       reason: null,
@@ -181,7 +182,7 @@ export const acceptInvitation = async ({
     token: body.token,
     password: body.password,
     purpose: 'invitation',
-    eventType: 'invitation_accepted',
+    eventType: AUTH_EVENTS.INVITATION_ACCEPTED,
     firstPassword: true,
     userChanges: { failedLoginCount: 0, lockedUntil: null },
     context,

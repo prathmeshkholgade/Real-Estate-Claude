@@ -173,6 +173,12 @@ describe('forgotPassword (AUTH-TC-336)', () => {
       41,
       PASSWORD_RESET_REQUEST_REASONS.NO_PASSWORD,
     ],
+    [
+      'no email (found by staff ID, AUTH-TC-401)',
+      () => ((user.email = null), 'GIS-1'),
+      41,
+      'no_email',
+    ],
   ])('%s: the same answer, no link, no email', async (_name, arrange, userId, reason) => {
     await expect(forgot(arrange())).resolves.toEqual(GENERIC);
     expect(links).toHaveLength(0);

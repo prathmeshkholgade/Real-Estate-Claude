@@ -12,11 +12,37 @@ const base = {
   JWT_REFRESH_SECRET: secret('b'),
   TWO_STEP_CODE_SECRET: secret('c'),
 };
-const prodBase = { ...base, NODE_ENV: 'production', APP_BASE_DOMAIN: 'schools.example' };
+const prodBase = {
+  ...base,
+  NODE_ENV: 'production',
+  APP_BASE_DOMAIN: 'schools.example',
+  COOKIE_SECURE: 'true',
+};
 const problems = (source) => {
   const { error } = validateEnv(source);
   return error ? error.details.map((d) => d.path.join('.')) : [];
 };
+
+describe('env schema: COOKIE_SECURE (AUTH-TC-402)', () => {
+  test('production refuses to start unless COOKIE_SECURE is true', () => {
+    const { COOKIE_SECURE: _omit, ...withoutCookieSecure } = prodBase;
+    for (const source of [withoutCookieSecure, { ...prodBase, COOKIE_SECURE: 'false' }]) {
+      const { error } = validateEnv(source);
+      expect(error.details.map((d) => d.message)).toEqual([
+        'COOKIE_SECURE must be true in production (HTTPS-only cookies)',
+      ]);
+    }
+    expect(problems({ ...prodBase, COOKIE_SECURE: '' })).toContain('COOKIE_SECURE');
+    expect(validateEnv(prodBase).value.COOKIE_SECURE).toBe(true);
+  });
+
+  test.each(['development', 'test'])('%s: false by default, true allowed', (NODE_ENV) => {
+    expect(validateEnv({ ...base, NODE_ENV }).value.COOKIE_SECURE).toBe(false);
+    expect(validateEnv({ ...base, NODE_ENV, COOKIE_SECURE: 'true' }).value.COOKIE_SECURE).toBe(
+      true,
+    );
+  });
+});
 
 describe('env schema: auth settings (AUTH-TC-059)', () => {
   test('defaults: lock after 5 wrong passwords for 5 minutes, base domain localhost', () => {
@@ -59,7 +85,12 @@ describe('env schema: auth settings (AUTH-TC-059)', () => {
     const { TWO_STEP_CODE_SECRET: _omit, ...withoutSecret } = base;
     expect(problems(withoutSecret)).toEqual(['TWO_STEP_CODE_SECRET']);
     expect(
-      problems({ ...withoutSecret, NODE_ENV: 'production', APP_BASE_DOMAIN: 'schools.example' }),
+      problems({
+        ...withoutSecret,
+        NODE_ENV: 'production',
+        APP_BASE_DOMAIN: 'schools.example',
+        COOKIE_SECURE: 'true',
+      }),
     ).toEqual(['TWO_STEP_CODE_SECRET']);
     expect(problems({ ...base, TWO_STEP_CODE_SECRET: 'short' })).toEqual(['TWO_STEP_CODE_SECRET']);
   });

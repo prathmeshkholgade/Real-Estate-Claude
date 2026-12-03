@@ -1,3 +1,4 @@
+import { AUTH_EVENTS, REVOKE_REASONS } from '@real-estate/shared';
 import { AppError } from '../../utils/AppError.js';
 import { hashToken, signAccessToken, signRefreshToken } from '../../utils/jwt.js';
 import * as authRepository from './auth.repository.js';
@@ -80,8 +81,8 @@ const rowsMissing = ({ user, token, session }, scope) =>
 // active; a session that was revoked (logout, an earlier reuse) keeps its first reason, and one past
 // its end is not revoked (expiry is not a revocation).
 const reuse = (event, at, { active }) => ({
-  ...(active ? { revoke: { reason: 'refresh_token_reused', at } } : {}),
-  events: [event('refresh_token_reused')],
+  ...(active ? { revoke: { reason: REVOKE_REASONS.REFRESH_TOKEN_REUSED, at } } : {}),
+  events: [event(AUTH_EVENTS.REFRESH_TOKEN_REUSED)],
   outcome: OUTCOME.REUSED,
 });
 
@@ -173,8 +174,8 @@ export const logout = async ({ portal, refreshToken, context = {}, now, clock })
     if (token.usedAt) return reuse(event, at, { active: !over });
     if (over) return ended;
     return {
-      revoke: { reason: 'logout', at },
-      events: [event('logout')],
+      revoke: { reason: REVOKE_REASONS.LOGOUT, at },
+      events: [event(AUTH_EVENTS.LOGOUT)],
       outcome: OUTCOME.LOGGED_OUT,
     };
   });

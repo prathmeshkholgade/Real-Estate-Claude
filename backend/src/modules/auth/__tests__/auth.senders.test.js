@@ -81,6 +81,7 @@ describe('server start in production (AUTH-TC-077)', () => {
         DEFAULT_SCHOOL_SLUG: '',
         APP_BASE_DOMAIN: 'schools.example',
         TRUST_PROXY: 'false',
+        COOKIE_SECURE: 'true',
       },
     });
     expect(result.status).toBe(1);

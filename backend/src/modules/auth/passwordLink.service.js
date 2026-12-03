@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  AUTH_EVENTS,
   STAFF_ROLE_CODES,
   TWO_STEP_END_REASONS,
   USER_STATUSES,
@@ -149,7 +150,10 @@ export const setPasswordFromLink = async ({
       return {
         userChanges: { ...userChanges, passwordHash, passwordChangedAt: at },
         revokeReason,
-        attemptEndedEvent: event('two_step_attempt_ended', TWO_STEP_END_REASONS.SUPERSEDED),
+        attemptEndedEvent: event(
+          AUTH_EVENTS.TWO_STEP_ATTEMPT_ENDED,
+          TWO_STEP_END_REASONS.SUPERSEDED,
+        ),
         events: [event(eventType)],
       };
     },

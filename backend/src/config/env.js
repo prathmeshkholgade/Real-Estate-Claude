@@ -116,7 +116,18 @@ export const envSchema = Joi.object({
   // Off unless the API runs behind a known reverse proxy. Decides whether X-Forwarded-For (req.ip,
   // the per-IP rate limits) and X-Forwarded-Host (the school portal) are believed.
   TRUST_PROXY: trustProxy,
-  COOKIE_SECURE: Joi.boolean().default(false),
+  // HTTPS-only refresh cookie. Required in production: over plain HTTP the cookie that keeps a
+  // person signed in could be read on the network.
+  COOKIE_SECURE: Joi.boolean()
+    .when('NODE_ENV', {
+      is: 'production',
+      then: Joi.valid(true).required(),
+      otherwise: Joi.optional().default(false),
+    })
+    .messages({
+      'any.only': 'COOKIE_SECURE must be true in production (HTTPS-only cookies)',
+      'any.required': 'COOKIE_SECURE must be true in production (HTTPS-only cookies)',
+    }),
   LOG_LEVEL: Joi.string()
     .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent')
     .default('info'),

@@ -65,4 +65,21 @@ describe('auth shared contract = database', () => {
     const [roles] = await sequelize.query('SELECT code FROM roles WHERE is_system = 1');
     for (const { code } of roles) expect(ALL_ROLE_CODES).toContain(code);
   });
+
+  it('AUTH-TC-394 the DB flags roles.is_staff_role / requires_two_step equal the shared lists', async () => {
+    // The shared STAFF_ROLE_CODES / TWO_STEP_ROLE_CODES are what the code decides with; the DB
+    // rows must say the same (db.md roles). Read from the migrated, seeded _test database.
+    const [rows] = await sequelize.query(
+      'SELECT code, is_staff_role, requires_two_step FROM roles WHERE code IN (?) ORDER BY code',
+      { replacements: [ALL_ROLE_CODES] },
+    );
+    expect(rows.map((r) => r.code)).toEqual([...ALL_ROLE_CODES].sort());
+    const flagged = (column) =>
+      rows
+        .filter((r) => Number(r[column]) === 1)
+        .map((r) => r.code)
+        .sort();
+    expect(flagged('is_staff_role')).toEqual([...STAFF_ROLE_CODES].sort());
+    expect(flagged('requires_two_step')).toEqual([...TWO_STEP_ROLE_CODES].sort());
+  });
 });

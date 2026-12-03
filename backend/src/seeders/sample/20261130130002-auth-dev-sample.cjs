@@ -141,12 +141,22 @@ module.exports = {
             transaction,
           },
         );
-        await q.query(
+        // INSERT ... SELECT inserts nothing (no error) when the role or account is not found.
+        const [, roleRows] = await q.query(
           `INSERT INTO user_roles (user_id, role_id, scope)
            SELECT u.id, r.id, r.scope FROM users u JOIN roles r ON r.code = ?
            WHERE u.school_key = ? AND u.email = ?`,
-          { replacements: [roleCode, schoolId ?? 0, email], transaction },
+          {
+            replacements: [roleCode, schoolId ?? 0, email],
+            transaction,
+            type: q.QueryTypes.INSERT,
+          },
         );
+        if (roleRows !== 1) {
+          throw new Error(
+            `user_roles: expected 1 row for ${email} (${roleCode}), got ${roleRows}.`,
+          );
+        }
       }
     });
   },

@@ -30,7 +30,9 @@ export const defineUser = (sequelize) => {
       tableName: 'users',
       underscored: true,
       defaultScope: { attributes: { exclude: ['passwordHash'] } },
-      scopes: { withPassword: { attributes: { include: ['passwordHash'] } } },
+      // withPassword: every column (no default-scope exclusion). Not `include: ['passwordHash']`,
+      // which adds the column a second time (duplicate select, MySQL error with an include).
+      scopes: { withPassword: {} },
     },
   );
 

@@ -375,6 +375,22 @@ describe('auth constants', () => {
     expect(shared.loginSchema).toBe(loginSchema);
     expect(shared.authMessages).toBe(m);
     expect(shared.AUTH_EVENT_TYPES).toBe(authConstants.AUTH_EVENT_TYPES);
+    expect(shared.AUTH_EVENTS).toBe(authConstants.AUTH_EVENTS);
+    expect(shared.REVOKE_REASONS).toBe(authConstants.REVOKE_REASONS);
     expect(shared.formatMessage).toBe(formatMessage);
+  });
+
+  // AUTH-TC-393: the keyed constants are derived from the ENUM lists (one source of truth).
+  test('AUTH_EVENTS and REVOKE_REASONS key every ENUM value by its upper-case name, frozen', () => {
+    const { AUTH_EVENTS, AUTH_EVENT_TYPES, REVOKE_REASONS, SIGN_IN_SESSION_REVOKE_REASONS } =
+      authConstants;
+    expect(Object.values(AUTH_EVENTS)).toEqual([...AUTH_EVENT_TYPES]);
+    expect(Object.values(REVOKE_REASONS)).toEqual([...SIGN_IN_SESSION_REVOKE_REASONS]);
+    for (const [key, value] of [...Object.entries(AUTH_EVENTS), ...Object.entries(REVOKE_REASONS)])
+      expect(key).toBe(value.toUpperCase());
+    expect(AUTH_EVENTS.LOGIN_FAILED).toBe('login_failed');
+    expect(REVOKE_REASONS.LOGOUT).toBe('logout');
+    expect(Object.isFrozen(AUTH_EVENTS)).toBe(true);
+    expect(Object.isFrozen(REVOKE_REASONS)).toBe(true);
   });
 });

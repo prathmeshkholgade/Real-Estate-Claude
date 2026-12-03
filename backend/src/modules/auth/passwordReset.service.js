@@ -1,6 +1,8 @@
 import {
+  AUTH_EVENTS,
   AUTH_RULES,
   PASSWORD_RESET_REQUEST_REASONS,
+  REVOKE_REASONS,
   STAFF_ROLE_CODES,
   USER_STATUSES,
   authMessages,
@@ -40,11 +42,11 @@ const requireSchool = (portal) => {
 /**
  * POST /api/auth/password/forgot. body = forgotPasswordSchema value { identifier }.
  * -> { body: { message: authMessages.success.forgotPassword } }, ALWAYS (AUTH-BR-24): for an
- * unknown identifier, a disabled, non-staff or password-less account, the 4th request within an
+ * unknown identifier, a disabled, non-staff, password-less or email-less account, the 4th request within an
  * hour (AUTH-BR-26), a sent link and a failed email alike (developer decision D2, 2026-12-02).
  * Each case does the same database work: one account lookup, one transaction with the same
  * statement kinds (passwordLink.repository.js requestResetLink), then one event INSERT.
- * Only an active account with a staff role and a password gets a link (AUTH-BR-25): a new pending
+ * Only an active account with a staff role, a password and an email gets a link (AUTH-BR-25): a new pending
  * link (30 minutes, hash only) replaces the earlier one (`superseded`). The email is sent AFTER
  * the commit (no lock held during a send; a failed commit never emails a dead link). If the send
  * fails, the link is withdrawn (deleted, the earlier link pending again), the failure is logged
@@ -86,18 +88,24 @@ export const forgotPassword = async ({
     clock: () => wholeSecond(clock()),
     decide: ({ user, roles, recentResetCount, at }) => {
       if (!user || user.schoolId !== school.id) {
-        return { outcome: { event: event('password_reset_requested') } };
+        return { outcome: { event: event(AUTH_EVENTS.PASSWORD_RESET_REQUESTED) } };
       }
       const notSent = (reason) => ({
-        outcome: { event: event('password_reset_requested', { userId: user.id, reason }) },
+        outcome: {
+          event: event(AUTH_EVENTS.PASSWORD_RESET_REQUESTED, { userId: user.id, reason }),
+        },
       });
       if (user.status !== ACTIVE) return notSent(PASSWORD_RESET_REQUEST_REASONS.ACCOUNT_DISABLED);
       if (!roles.some((code) => STAFF_ROLE_CODES.includes(code))) {
         return notSent(PASSWORD_RESET_REQUEST_REASONS.NOT_STAFF);
       }
       if (!user.passwordHash) return notSent(PASSWORD_RESET_REQUEST_REASONS.NO_PASSWORD);
+      // A staff member without an email signs in with the staff ID: there is nowhere to send a link.
+      if (!user.email) return notSent(PASSWORD_RESET_REQUEST_REASONS.NO_EMAIL);
       if (recentResetCount >= rules.requestsPerHour) {
-        return { outcome: { event: event('password_reset_limited', { userId: user.id }) } };
+        return {
+          outcome: { event: event(AUTH_EVENTS.PASSWORD_RESET_LIMITED, { userId: user.id }) },
+        };
       }
       return {
         link: {
@@ -106,7 +114,7 @@ export const forgotPassword = async ({
           requestedIp: String(context.ip ?? '').slice(0, 45),
         },
         outcome: {
-          event: event('password_reset_requested', { userId: user.id }),
+          event: event(AUTH_EVENTS.PASSWORD_RESET_REQUESTED, { userId: user.id }),
           userId: user.id,
           to: user.email,
         },
@@ -148,7 +156,7 @@ export const forgotPassword = async ({
           'Reset link could not be withdrawn',
         );
       }
-      recorded = event('password_reset_requested', {
+      recorded = event(AUTH_EVENTS.PASSWORD_RESET_REQUESTED, {
         userId: outcome.userId,
         reason: PASSWORD_RESET_REQUEST_REASONS.EMAIL_FAILED,
       });
@@ -182,8 +190,8 @@ export const resetPassword = async ({
     token: body.token,
     password: body.password,
     purpose: 'reset',
-    eventType: 'password_reset_completed',
-    revokeReason: 'password_reset',
+    eventType: AUTH_EVENTS.PASSWORD_RESET_COMPLETED,
+    revokeReason: REVOKE_REASONS.PASSWORD_RESET,
     userChanges: { failedLoginCount: 0, lockedUntil: null },
     context,
     clock: clockOf({ now, clock }),

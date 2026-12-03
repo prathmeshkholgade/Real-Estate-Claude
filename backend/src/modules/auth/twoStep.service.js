@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  AUTH_EVENTS,
   AUTH_RULES,
   TWO_STEP_END_REASONS,
   USER_STATUSES,
@@ -10,6 +11,7 @@ import { AppError } from '../../utils/AppError.js';
 import { hashToken, hashTwoStepCode } from '../../utils/jwt.js';
 import * as authRepository from './auth.repository.js';
 import { getSenders } from './auth.senders.js';
+import { invalidCredentialsError } from './credentials.service.js';
 import { belongsToPortal, mayPassTwoStep, signInScopeOf } from './portal.scope.js';
 import { assertAccessToken, maskMobile, prepareSignIn } from './signIn.service.js';
 import * as repository from './twoStep.repository.js';
@@ -126,6 +128,8 @@ const isLocked = (user, at) => user.lockedUntil != null && ms(user.lockedUntil) 
  * creates the attempt, sends the code by SMS and records `two_step_code_sent` (a pending attempt of
  * the same account is ended as superseded first, with `two_step_attempt_ended`). The SMS is sent
  * inside the transaction: if it fails, nothing is kept (500; the previous attempt stays pending).
+ * A password that changed since it was checked (a reset committed meanwhile) is 401
+ * INVALID_CREDENTIALS with nothing written and no SMS.
  * -> { body: { status: 'two_step_required', challengeToken, fullName, mobileMasked, codeExpiresAt,
  *    resendAvailableAt, triesLeft } } (no session, no token, no cookie).
  */
@@ -160,16 +164,24 @@ export const startTwoStep = async ({
     ip: context.ip,
     userAgent: context.userAgent,
   });
-  await repository.createChallenge({
+  const record = {
     userId: user.id,
+    passwordStamp: user.passwordStamp,
     challenge,
     now: at,
     events: {
-      superseded: event('two_step_attempt_ended', TWO_STEP_END_REASONS.SUPERSEDED),
-      sent: event('two_step_code_sent'),
+      superseded: event(AUTH_EVENTS.TWO_STEP_ATTEMPT_ENDED, TWO_STEP_END_REASONS.SUPERSEDED),
+      sent: event(AUTH_EVENTS.TWO_STEP_CODE_SENT),
     },
     deliver: () => sms.send({ to: user.mobile, message: smsText(code, school, rules) }),
-  });
+  };
+  try {
+    await repository.createChallenge(record);
+  } catch (err) {
+    // A reset committed between the password check and this attempt: like a wrong password.
+    if (err?.name === 'PasswordChangedError') throw invalidCredentialsError();
+    throw err;
+  }
   return {
     body: {
       status: 'two_step_required',
@@ -216,7 +228,7 @@ const checkAttempt = ({ challenge, user, roles, scope, at, event }) => {
   if (ms(at) >= ms(challenge.expiresAt)) {
     return {
       changes: { status: 'expired', endedAt: at },
-      events: [event('two_step_attempt_ended', TWO_STEP_END_REASONS.EXPIRED)],
+      events: [event(AUTH_EVENTS.TWO_STEP_ATTEMPT_ENDED, TWO_STEP_END_REASONS.EXPIRED)],
       outcome: { kind: 'ended' },
     };
   }
@@ -268,14 +280,15 @@ export const verifyTwoStep = async ({
   const outcome = await repository.updateChallenge(
     account.id,
     tokenHash,
-    async ({ challenge, user, roles }) => {
+    async ({ challenge, user, roles, ...reads }) => {
       const at = wholeSecond(clock());
       const refused = checkAttempt({ challenge, user, roles, scope, at, event });
       if (refused) return refused;
       if (ms(at) >= ms(challenge.codeExpiresAt)) return { outcome: { kind: 'codeExpired' } };
 
       if (codeMatches(code, challenge.codeHash)) {
-        // Everything that can fail before anything is written (permissions, tokens).
+        // Everything that can fail before anything is written (permissions, tokens), read on the
+        // attempt's own transaction (reads: loadPermissions, findPreviousSession).
         prepared = await prepareSignIn({
           user: { ...account, status: user.status, roles },
           school,
@@ -283,11 +296,12 @@ export const verifyTwoStep = async ({
           context,
           previousRefreshToken,
           now: at,
-          ...(loadPermissions ? { loadPermissions } : {}),
+          findPreviousSession: reads.findPreviousSession,
+          loadPermissions: loadPermissions ?? reads.loadPermissions,
         });
         return {
           changes: { status: 'passed', endedAt: at },
-          events: [event('two_step_passed')],
+          events: [event(AUTH_EVENTS.TWO_STEP_PASSED)],
           signIn: prepared.record,
           outcome: { kind: 'passed' },
         };
@@ -297,15 +311,15 @@ export const verifyTwoStep = async ({
         return {
           changes: { wrongCodeCount, status: 'failed', endedAt: at },
           events: [
-            event('two_step_code_wrong'),
-            event('two_step_attempt_ended', TWO_STEP_END_REASONS.TOO_MANY_WRONG_CODES),
+            event(AUTH_EVENTS.TWO_STEP_CODE_WRONG),
+            event(AUTH_EVENTS.TWO_STEP_ATTEMPT_ENDED, TWO_STEP_END_REASONS.TOO_MANY_WRONG_CODES),
           ],
           outcome: { kind: 'exhausted' },
         };
       }
       return {
         changes: { wrongCodeCount },
-        events: [event('two_step_code_wrong')],
+        events: [event(AUTH_EVENTS.TWO_STEP_CODE_WRONG)],
         outcome: { kind: 'wrong', triesLeft: rules.maxWrongCodes - wrongCodeCount },
       };
     },
@@ -356,7 +370,7 @@ export const resendTwoStep = async ({
       if (challenge.resendCount >= rules.maxResends) {
         return {
           changes: { status: 'failed', endedAt: at },
-          events: [event('two_step_attempt_ended', TWO_STEP_END_REASONS.RESEND_LIMIT)],
+          events: [event(AUTH_EVENTS.TWO_STEP_ATTEMPT_ENDED, TWO_STEP_END_REASONS.RESEND_LIMIT)],
           outcome: { kind: 'resendLimit' },
         };
       }
@@ -369,7 +383,7 @@ export const resendTwoStep = async ({
       const codeExpiresAt = plus(at, rules.codeTtlSeconds * SECOND);
       return {
         changes: { codeHash, codeSentAt: at, codeExpiresAt, resendCount },
-        events: [event('two_step_code_resent')],
+        events: [event(AUTH_EVENTS.TWO_STEP_CODE_RESENT)],
         deliver: () => sms.send({ to: account.mobile, message: smsText(code, school, rules) }),
         outcome: { kind: 'resent', at, codeExpiresAt, resendsLeft: rules.maxResends - resendCount },
       };

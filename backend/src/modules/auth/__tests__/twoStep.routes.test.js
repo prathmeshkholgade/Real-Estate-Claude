@@ -580,7 +580,7 @@ describe('review fixes: deadlock, atomic sign-in, roles, SMS failure, lock (AUTH
         expect(await LoginChallenge.count({ where: { userId: u.id, status: 'pending' } })).toBe(1);
       }
     }
-  });
+  }, 30_000); // 15 real bcrypt checks: about 5 s on a slow machine (the default timeout)
 
   test('a failure while preparing the sign-in: 500, attempt still pending, the same code then works (fix 3)', async () => {
     const user = await makeAdmin();
@@ -687,6 +687,42 @@ describe('review fixes: deadlock, atomic sign-in, roles, SMS failure, lock (AUTH
     const fresh = await User.findByPk(user.id, { raw: true });
     expect(new Date(fresh.lockedUntil).getTime()).toBe(lockedUntil.getTime());
   });
+});
+
+describe('review fix: verify never needs a second pool connection (AUTH-TC-399)', () => {
+  test('more admins than pool connections verify at once, with an older cookie: all 200, quickly', async () => {
+    const { pool } = sequelize.connectionManager;
+    const count = pool.maxSize + 3;
+    expect(count).toBeGreaterThanOrEqual(6);
+    const attempts = [];
+    for (let i = 0; i < count; i += 1) {
+      const user = await makeAdmin();
+      // An earlier sign-in, so the verify also looks up the browser's older session.
+      const first = await startAttempt(user);
+      const signedIn = await verify(first.token, first.code);
+      const cookie = signedIn.headers['set-cookie'][0].split(';')[0];
+      attempts.push({ ...(await startAttempt(user)), user, cookie });
+    }
+    // With a second connection per verify, every connection waits for another one until the
+    // acquire timeout (60 s by default): shortened here so a failure is quick.
+    const acquire = pool.acquireTimeoutMillis;
+    pool.acquireTimeoutMillis = 3_000;
+    const started = Date.now();
+    let results;
+    try {
+      results = await Promise.all(
+        attempts.map(({ token, code, cookie }) => verify(token, code).set('Cookie', cookie)),
+      );
+    } finally {
+      pool.acquireTimeoutMillis = acquire;
+    }
+    expect(results.map((r) => r.status)).toEqual(attempts.map(() => 200));
+    expect(Date.now() - started).toBeLessThan(3_000);
+    for (const { user } of attempts) {
+      const sessions = await sessionsOf(user.id);
+      expect(sessions.map((s) => s.revokeReason).sort()).toEqual(['logout', null]);
+    }
+  }, 60_000);
 });
 
 describe('validation: 422 with the shared messages (AUTH-TC-197)', () => {

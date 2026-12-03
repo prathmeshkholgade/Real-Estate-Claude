@@ -1,4 +1,5 @@
 import { Op, QueryTypes } from 'sequelize';
+import { AUTH_EVENTS, REVOKE_REASONS } from '@real-estate/shared';
 import { models, sequelize } from '../../models/index.js';
 import { passwordStampOf } from '../../utils/passwordStamp.js';
 import { mapAuthDbError } from './auth.dbErrors.js';
@@ -46,8 +47,8 @@ export const findAccountById = (userId) =>
     }),
   );
 
-// The role codes of an account, sorted. A separate query: an `include` together with the
-// withPassword scope makes Sequelize 6 select password_hash twice (MySQL "Duplicate column name").
+// The role codes of an account, sorted. Roles are read after the password matches (AUTH-002), so
+// this stays a separate query from the login lookup.
 // options: { transaction } to read inside a caller's transaction (two-step verify, AUTH-004).
 export const findRoleCodes = (userId, { transaction } = {}) =>
   mapped(async () => {
@@ -64,7 +65,8 @@ export const findRoleCodes = (userId, { transaction } = {}) =>
 // The sign-in session and account of a refresh token, by its hash, or null. A lock-free read by
 // the unique token_hash index (refresh, logout, and a new sign-in ending the browser's older
 // session). -> { tokenId, signInSessionId, userId } | null
-export const findSessionOfRefreshToken = (tokenHash) =>
+// options: { transaction } to read inside a caller's transaction (two-step verify).
+export const findSessionOfRefreshToken = (tokenHash, { transaction } = {}) =>
   mapped(async () => {
     const row = await RefreshToken.findOne({
       where: { tokenHash },
@@ -73,6 +75,7 @@ export const findSessionOfRefreshToken = (tokenHash) =>
         { model: SignInSession, as: 'signInSession', attributes: ['userId'], required: true },
       ],
       raw: true,
+      transaction,
     });
     if (!row) return null;
     return {
@@ -83,7 +86,7 @@ export const findSessionOfRefreshToken = (tokenHash) =>
   });
 
 // The permission codes of these roles (role_permissions), sorted, without duplicates.
-// options: { transaction } to read inside a caller's transaction (refresh, AUTH-005), so a request
+// options: { transaction } to read inside a caller's transaction (refresh, two-step verify), so a request
 // holding a transaction never waits for a second pool connection.
 export const findPermissionCodes = (roleCodes, { transaction } = {}) =>
   mapped(async () => {
@@ -186,8 +189,8 @@ export const updateLockState = (userId, decide) =>
 // event: the person did not press Log out; the new `login_succeeded` records what happened.
 // onSessionCreated(signInSessionId): called right after the session insert (signs the access
 // token with its sid, signIn.service.js prepareSignIn); a throw rolls everything back.
-// The password checked at login is no longer the stored one (writeSignIn); signIn.service.js
-// answers it like a wrong password.
+// The password checked at login is no longer the stored one (writeSignIn, createChallenge);
+// signIn.service.js and twoStep.service.js answer it like a wrong password.
 export class PasswordChangedError extends Error {
   constructor() {
     super('password changed since it was checked');
@@ -219,7 +222,9 @@ export const writeSignIn = async (
   await User.update({ lastLoginAt: now }, { where: { id: user.id }, transaction });
   // A password login carries the stamp of the password it checked (credentials.service.js). If a
   // reset committed since (between bcrypt and now), refuse: nothing is written (AUTH-007 review
-  // fix 1). The two-step verification carries no stamp: a reset ends its pending attempt instead.
+  // fix 1). An admin's login is compared the same way when its two-step attempt is created
+  // (twoStep.repository.js createChallenge); the verification itself carries no stamp, because a
+  // reset after that point ends the pending attempt.
   if (user.passwordStamp !== undefined) {
     const row = await User.unscoped().findByPk(user.id, {
       attributes: ['passwordHash', 'passwordChangedAt'],
@@ -231,7 +236,7 @@ export const writeSignIn = async (
   }
   if (endSessionId != null) {
     await SignInSession.update(
-      { revokedAt: now, revokeReason: 'logout' },
+      { revokedAt: now, revokeReason: REVOKE_REASONS.LOGOUT },
       {
         where: { id: endSessionId, userId: user.id, revokedAt: null, expiresAt: { [Op.gt]: now } },
         transaction,
@@ -261,7 +266,7 @@ export const writeSignIn = async (
     { transaction },
   );
   await recordAuthEvent(
-    { eventType: 'login_succeeded', userId: user.id, schoolId, ip, userAgent },
+    { eventType: AUTH_EVENTS.LOGIN_SUCCEEDED, userId: user.id, schoolId, ip, userAgent },
     { transaction },
   );
   return { signInSessionId: session.id };

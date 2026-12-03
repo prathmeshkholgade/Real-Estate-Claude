@@ -12,7 +12,12 @@ export const defineSignInSession = (sequelize) => {
       userId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
       keepLoggedIn: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       expiresAt: { type: DataTypes.DATE, allowNull: false },
-      lastUsedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+      // The DB default (migration: CURRENT_TIMESTAMP), not the app clock; services set it anyway.
+      lastUsedAt: {
+        type: DataTypes.DATE,
+        allowNull: false,
+        defaultValue: sequelize.literal('CURRENT_TIMESTAMP'),
+      },
       ipAddress: { type: DataTypes.STRING(45), allowNull: false },
       userAgent: { type: DataTypes.STRING(512), allowNull: true },
       revokedAt: { type: DataTypes.DATE, allowNull: true },

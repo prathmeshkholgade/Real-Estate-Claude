@@ -1,4 +1,5 @@
 import {
+  AUTH_EVENTS,
   TWO_STEP_ROLE_CODES,
   USER_STATUSES,
   authMessages,
@@ -49,11 +50,11 @@ export const login = async ({ portal, body, context = {}, previousRefreshToken }
   };
 
   if (user.status !== ACTIVE) {
-    return refuse('login_refused_disabled', new AppError('ACCOUNT_DISABLED'));
+    return refuse(AUTH_EVENTS.LOGIN_REFUSED_DISABLED, new AppError('ACCOUNT_DISABLED'));
   }
   if (scope.kind === 'school' && !mayUsePortal(scope, user.roles)) {
     return refuse(
-      'login_refused_not_staff',
+      AUTH_EVENTS.LOGIN_REFUSED_NOT_STAFF,
       new AppError('NOT_STAFF', {
         message: formatMessage(authMessages.errors.notStaff, { schoolShortName: school.shortName }),
       }),
@@ -61,7 +62,7 @@ export const login = async ({ portal, body, context = {}, previousRefreshToken }
   }
   const needsTwoStep = scope.kind === 'platform' || hasAnyRole(user, TWO_STEP_ROLE_CODES);
   if (needsTwoStep && !user.mobile) {
-    return refuse('login_refused_no_mobile', new AppError('NO_MOBILE'));
+    return refuse(AUTH_EVENTS.LOGIN_REFUSED_NO_MOBILE, new AppError('NO_MOBILE'));
   }
   // AUTH-004: the two-step attempt (login_challenges row, SMS code, challengeToken).
   if (needsTwoStep) return startTwoStep({ user, school, keepLoggedIn, context });

@@ -728,6 +728,72 @@ describe('auth schema: qa-review fixes', () => {
     expect(found.get('passwordHash')).toHaveLength(60);
   });
 
+  it('AUTH-TC-391 the withPassword scope selects password_hash once, also with an include', async () => {
+    const a = await school();
+    const id = await user({ school_id: a, email: 'scope@example.com' });
+    await q('UPDATE users SET password_hash = ? WHERE id = ?', ['$2b$12$' + 'c'.repeat(53), id]);
+    const sql = [];
+    const logging = (text) => sql.push(text);
+    const plain = await models.User.scope('withPassword').findByPk(id, { transaction: t, logging });
+    const withRoles = await models.User.scope('withPassword').findByPk(id, {
+      include: [
+        { model: models.Role, as: 'roles', attributes: ['code'], through: { attributes: [] } },
+      ],
+      transaction: t,
+      logging,
+    });
+    expect(plain.get('passwordHash')).toHaveLength(60);
+    expect(withRoles.get('passwordHash')).toHaveLength(60);
+    expect(sql).toHaveLength(2);
+    for (const text of sql) expect(text.match(/`password_hash`/g)).toHaveLength(1);
+    // The default scope still never selects it.
+    const hidden = await models.User.findByPk(id, { transaction: t });
+    expect(hidden.get('passwordHash')).toBeUndefined();
+  });
+
+  it('AUTH-TC-398 SignInSession.lastUsedAt defaults to the DB CURRENT_TIMESTAMP, like the migration', async () => {
+    const a = await school();
+    const id = await user({ school_id: a, email: 'lastused@example.com' });
+    const sql = [];
+    const session = await models.SignInSession.create(
+      { userId: id, expiresAt: new Date(Date.now() + 3_600_000), ipAddress: '203.0.113.1' },
+      { transaction: t, logging: (text) => sql.push(text) },
+    );
+    const insert = sql.find((text) => /INSERT INTO `sign_in_sessions`/.test(text));
+    expect(insert).toMatch(/CURRENT_TIMESTAMP/);
+    const [[row]] = await q(
+      'SELECT last_used_at IS NOT NULL AS has, ABS(TIMESTAMPDIFF(SECOND, last_used_at, NOW())) AS diff FROM sign_in_sessions WHERE id = ?',
+      [session.id],
+    );
+    expect(Number(row.has)).toBe(1);
+    expect(Number(row.diff)).toBeLessThanOrEqual(5);
+  });
+
+  // A queryInterface that answers the seeders' reads and reports `roleRows` inserted rows for
+  // every INSERT ... SELECT into user_roles (0: no account or role matched).
+  const seederQueryInterface = (roleRows) => ({
+    sequelize: {
+      config: { database: sequelize.config.database },
+      QueryTypes: sequelize.QueryTypes,
+      transaction: (work) => work({}),
+      query: async (sql, { replacements } = {}) => {
+        if (/SELECT COUNT\(\*\) AS found FROM roles/.test(sql))
+          return [[{ found: replacements[0].length }], null];
+        if (/SELECT id FROM schools/.test(sql)) return [[{ id: 1 }], null];
+        if (/INSERT INTO user_roles/.test(sql)) return [0, roleRows];
+        return [1, 1];
+      },
+    },
+  });
+
+  it('AUTH-TC-397 the sample and e2e seeders throw when a user_roles INSERT ... SELECT adds no row', async () => {
+    const e2e = require('../../../../e2e/fixtures/seeders/20261201130000-e2e-greenfield-staff.cjs');
+    for (const seeder of [sample, e2e]) {
+      await expect(seeder.up(seederQueryInterface(0))).rejects.toThrow(/user_roles/);
+      await expect(seeder.up(seederQueryInterface(1))).resolves.toBeUndefined();
+    }
+  }, 60_000);
+
   it('AUTH-TC-039 admissions officers and teachers get exactly the approved permissions', () => {
     expect(seed.MATRIX.admissions_officer).toEqual([
       'students.view',

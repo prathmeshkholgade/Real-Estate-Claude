@@ -4,6 +4,10 @@
 // are only ever appended, by a new migration. Source: docs/modules/auth/db.md and README.md.
 
 const list = (...values) => Object.freeze(values);
+// { LOGIN_FAILED: 'login_failed', ... }: a keyed view of a list, so code names a value by key
+// (a typo is undefined, caught by the tests) instead of retyping the string.
+const keyed = (values) =>
+  Object.freeze(Object.fromEntries(values.map((value) => [value.toUpperCase(), value])));
 
 // schools.status (AUTH-BR-29)
 export const SCHOOL_STATUSES = list('active', 'inactive');
@@ -95,6 +99,8 @@ export const AUTH_EVENT_TYPES = list(
   'invitation_sent',
   'invitation_accepted',
 );
+// Keyed: AUTH_EVENTS.LOGIN_FAILED === 'login_failed' (services and repositories use these).
+export const AUTH_EVENTS = keyed(AUTH_EVENT_TYPES);
 
 // login_challenges.status (AUTH-BR-14..17)
 export const LOGIN_CHALLENGE_STATUSES = list(
@@ -123,6 +129,7 @@ export const PASSWORD_RESET_REQUEST_REASONS = Object.freeze({
   ACCOUNT_DISABLED: 'account_disabled',
   NOT_STAFF: 'not_staff',
   NO_PASSWORD: 'no_password',
+  NO_EMAIL: 'no_email',
   EMAIL_FAILED: 'email_failed',
 });
 
@@ -140,6 +147,8 @@ export const SIGN_IN_SESSION_REVOKE_REASONS = list(
   'roles_removed',
   'admin_revoked',
 );
+// Keyed: REVOKE_REASONS.LOGOUT === 'logout'.
+export const REVOKE_REASONS = keyed(SIGN_IN_SESSION_REVOKE_REASONS);
 
 // Fixed business rules (README AUTH-BR-*). The lock threshold and length are settings
 // (AUTH_LOCK_THRESHOLD, AUTH_LOCK_MINUTES in backend/.env, AUTH-BR-08), not constants.

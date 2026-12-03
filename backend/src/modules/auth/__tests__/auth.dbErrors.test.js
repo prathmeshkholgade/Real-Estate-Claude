@@ -128,6 +128,63 @@ describe('mapAuthDbError (AUTH-TC-079)', () => {
     }
   });
 
+  test('AUTH-TC-395 a duplicate PRIMARY on user_roles / role_permissions -> 409 CONFLICT, no raw text', () => {
+    for (const key of ['user_roles.PRIMARY', 'role_permissions.PRIMARY']) {
+      const e = map(unique(key));
+      expect(shape(e)).toEqual({
+        code: 'CONFLICT',
+        status: 409,
+        message: ERROR_CODES.CONFLICT.message,
+        fields: undefined,
+      });
+      expect(JSON.stringify({ message: e.message, details: e.details })).not.toMatch(
+        /PRIMARY|Duplicate|user_roles|role_permissions/,
+      );
+    }
+    // The PRIMARY key of any other table is not an auth link: returned unchanged.
+    for (const key of ['students.PRIMARY', 'PRIMARY', 'users.PRIMARY']) {
+      const err = unique(key);
+      expect(map(err)).toBe(err);
+    }
+  });
+
+  // MySQL adds the table to the key name only from 8.0.19; 8.0.16..18 say just 'PRIMARY'.
+  const barePrimary = (sql) =>
+    new UniqueConstraintError({
+      parent: Object.assign(new Error('dup'), {
+        errno: 1062,
+        sqlMessage: "Duplicate entry '5-3' for key 'PRIMARY'",
+        sql,
+      }),
+    });
+
+  test.each([
+    ['INSERT INTO user_roles (user_id, role_id, scope)\n SELECT ?, r.id, r.scope FROM roles r'],
+    ['INSERT INTO `user_roles` (`user_id`,`role_id`) VALUES (?,?);'],
+    ['insert ignore into `app`.`role_permissions` (`role_id`) VALUES (1)'],
+    ['UPDATE `role_permissions` SET `permission_id`=? WHERE `role_id` = ?'],
+  ])('AUTH-TC-403 a bare PRIMARY (MySQL before 8.0.19) takes the table from: %s', (sql) => {
+    const e = map(barePrimary(sql));
+    expect(shape(e)).toEqual({
+      code: 'CONFLICT',
+      status: 409,
+      message: ERROR_CODES.CONFLICT.message,
+      fields: undefined,
+    });
+  });
+
+  test('AUTH-TC-403 a bare PRIMARY of another table, or without a statement, is returned unchanged', () => {
+    for (const sql of [
+      undefined,
+      'INSERT INTO `students` (`name`) VALUES (?)',
+      "INSERT INTO `students` (`name`) VALUES ('INSERT INTO user_roles')",
+      'INSERT INTO `user_roles_archive` (`id`) VALUES (1)',
+    ]) {
+      const err = barePrimary(sql);
+      expect(map(err)).toBe(err);
+    }
+  });
+
   test('foreign keys: a missing referenced row -> 404 NOT_FOUND, a row still in use -> 409', () => {
     expect(map(foreignKey(1452, 'fk_user_roles_role')).code).toBe('NOT_FOUND');
     expect(map(foreignKey(1451, 'fk_users_school')).code).toBe('CONFLICT');
@@ -256,6 +313,31 @@ describe('real errors from the _test database (AUTH-TC-080)', () => {
       error: { code: 'NOT_FOUND', message: ERROR_CODES.NOT_FOUND.message },
     });
     expect(JSON.stringify(res.body)).not.toMatch(/fk_|foreign key|user_roles/i);
+  });
+
+  test('AUTH-TC-396 the same role given twice (user_roles PRIMARY, MySQL 1062) -> 409 CONFLICT', async () => {
+    let errno;
+    const res = await responseFor(async (t) => {
+      const a = await school(t, 'tc-dberr-ff');
+      const [userId] = await sequelize.query(
+        'INSERT INTO users (school_id, full_name, email) VALUES (?, ?, ?)',
+        { replacements: [a.id, 'Test Person', 'tc.dberr.pk@test.example'], transaction: t },
+      );
+      await models.User.assignRole(userId, 'teacher', { transaction: t });
+      try {
+        await models.User.assignRole(userId, 'teacher', { transaction: t });
+      } catch (err) {
+        errno = err.parent?.errno;
+        throw err;
+      }
+    });
+    expect(errno).toBe(1062);
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({
+      success: false,
+      error: { code: 'CONFLICT', message: ERROR_CODES.CONFLICT.message },
+    });
+    expect(JSON.stringify(res.body)).not.toMatch(/PRIMARY|Duplicate|user_roles/i);
   });
 
   test('trg_users_school_id_immutable -> 500 with the shared message, no trigger text', async () => {
