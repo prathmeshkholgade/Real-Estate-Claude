@@ -15,7 +15,7 @@ Prefix `AUTH`. Branch `feature/auth`. Spec: [docs/modules/auth/README.md](../../
 | [AUTH-007](tickets/AUTH-007-reset-forgotten-password.md) | Reset a forgotten password by emailed link (backend; frontend pending Figma) | done (2026-12-02) | AUTH-002, AUTH-005 |
 | [AUTH-008](tickets/AUTH-008-set-first-password-invitation.md) | Set a first password from an invitation (backend; frontend pending Figma) | done (2026-12-02) | AUTH-002 |
 | [AUTH-009](tickets/AUTH-009-super-admin-platform-portal.md) | Sign in the super admin on the platform portal (backend; frontend pending Figma) | done (2026-12-02) | AUTH-004 |
-| [AUTH-010](tickets/AUTH-010-full-auth-journeys-e2e.md) | Run the full auth journeys end to end | ready-for-agent | AUTH-003, 004, 006, 007, 008, 009 |
+| [AUTH-010](tickets/AUTH-010-full-auth-journeys-e2e.md) | Run the full auth journeys end to end | done (2026-12-03) | AUTH-003, 004, 006, 007, 008, 009 |
 
 Approved 2026-12-01. Built strictly one at a time in this order: 001 → 002 → 003 → 004 → 005 → 006 → 007 → 008 → 009 → 010 (the "Blocked by" column shows the real dependencies; the order is stricter). Lockout lives in the one credential-verification step (AUTH-002), so it covers non-admin staff, school admins and principals before their SMS step, and the super admin (tested in AUTH-003 and AUTH-009). AUTH-008 depends only on AUTH-002: it reuses the password-setting step that AUTH-007 extracts, not the forgot/reset flow.
 
@@ -27,6 +27,14 @@ Approved 2026-12-01. Built strictly one at a time in this order: 001 → 002 →
 | [AUTH-Q-004](questions/AUTH-Q-004-platform-portal-design.md) | The super admin's platform portal login has no Figma frame | super admin frontend |
 
 Answered or assumed: [AUTH-Q-005](questions/AUTH-Q-005-grandparent-relationship-value.md) (Grandmother/Grandfather everywhere), [AUTH-Q-001](questions/AUTH-Q-001-lock-duration-figma-copy.md) (lock is 5 minutes), [AUTH-Q-003](questions/AUTH-Q-003-landing-page-placeholder.md) (Home page placeholder).
+
+## Open items
+
+| Item | Decided | Covered meanwhile |
+| ---- | ------- | ----------------- |
+| E2E journey "a page needing a role the person lacks is not reachable" (AUTH-010) | Deferred by the developer (2026-12-02) to the first role-gated page: the students/parents module adds it | RTL AUTH-TC-312..319 (`ProtectedRoute`), backend `authorize` / `requirePermission` tests |
+| The inviter is not on the `invitation_sent` event (DB review, 2026-12-03) | Needs a migration, not done. Recommended together with staff management: `auth_events.actor_user_id` (nullable FK to `users`, ON DELETE SET NULL, with an index) and `trg_auth_events_same_school` extended to check it | `password_reset_tokens.requested_by_user_id` holds the inviter until the link row is purged |
+| No distinct revoke reason for "replaced by a new login" (DB review, 2026-12-03) | Needs a migration, not done: append a value to the `sign_in_sessions.revoke_reason` ENUM and to the shared `SIGN_IN_SESSION_REVOKE_REASONS` | Such a session is stored as `logout`, without a `logout` event (`docs/modules/auth/db.md` `sign_in_sessions`) |
 
 ## Decisions
 

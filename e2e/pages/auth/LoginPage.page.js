@@ -2,6 +2,11 @@
 /* global document, window */
 import { expect } from '@playwright/test';
 
+// The bound of waitForBranding (every call, not only the first page load of a run): long enough
+// for a page load through a busy, freshly started Vite dev server, short enough that a branding
+// that never loads fails well inside the test timeout.
+export const BRANDING_LOAD_MS = 15_000;
+
 // AD-LOG-01 Login (route /login): Default, Field error, Error, Loading, Locked. Locators by role
 // and label.
 export class LoginPage {
@@ -46,9 +51,18 @@ export class LoginPage {
     await this.page.goto(url);
   }
 
-  /** Waits until the branding has loaded and the web fonts are ready (stable screenshots). */
+  /**
+   * Waits until the branding has loaded and the web fonts are ready (stable screenshots).
+   * The first page loads of a run go through the Vite dev server, which transforms the app's
+   * modules on first request while several workers open pages at once; one run needed more than
+   * the default 5 s here (STATUS follow-up, AUTH-010). The API itself answers the branding in a few
+   * ms right after start (measured 2026-12-02), so the wait gets its own bound, BRANDING_LOAD_MS,
+   * instead of the default: a branding that never comes (error, wrong school) still fails.
+   */
   async waitForBranding(schoolName) {
-    await expect(this.brandPanel.getByText(schoolName, { exact: true })).toBeVisible();
+    await expect(this.brandPanel.getByText(schoolName, { exact: true })).toBeVisible({
+      timeout: BRANDING_LOAD_MS,
+    });
     await expect(this.brandPanel).not.toHaveAttribute('aria-busy', 'true');
     await this.page.evaluate(() => document.fonts.ready);
   }

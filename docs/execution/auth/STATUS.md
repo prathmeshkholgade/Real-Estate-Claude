@@ -1,6 +1,6 @@
 # auth: status
 
-Last updated: 2026-12-02 (AUTH-009 done)
+Last updated: 2026-12-03 (module done, ready to merge into `testing`)
 
 ## Now
 
@@ -19,18 +19,22 @@ Last updated: 2026-12-02 (AUTH-009 done)
 - AUTH-002 e2e: `e2e/tests/auth/login.spec.js` (email and staff ID journeys, wrong password, client and server parity, Loading, visual baselines); e2e fixture staff accounts; `e2e/global-setup.js` resets the fixture schools' sign-in activity first. Tests AUTH-TC-137..144.
 - AUTH-002 review fixes done 2026-12-01 (not committed): simultaneous sign-ins deadlock fixed (users row locked first), permissions loaded before the sign-in is written, roles loaded only after the right password, guard test for the one password check, refresh only for requests sent with a token, 422 without a matching field shows the alert, focus after a server 422, event IP asserted, third e2e account for the failure tests and reset of every fixture school. Tests AUTH-TC-145..152. Ticket status `in-progress` until the lead marks it done.
 
-## Next actions
+## Done per ticket (AUTH-003 on)
 
 - AUTH-003 done 2026-12-02: lockout inside `verifyCredentials` (5 wrong → 423 with the unlock time in the school's zone, UTC fallback; settings 1–20 attempts / 1–1440 minutes; users row locked first; unknown identifiers do the same DB work), AD-LOG-01 Locked state (server-time unlock, focus, Enter blocked), e2e lockout journey with per-attempt lock reset. Both reviews ran in parallel (faster flow); all findings fixed. Tests AUTH-TC-153..188.
 - AUTH-004 done 2026-12-02: two-step SMS for principal and school_admin (challenge token hashed, code HMAC, 5-minute code, 15-minute attempt, 3 wrong codes, resend after 30 s up to 5, a 6th resend ends the attempt), verify signs in in one transaction with the attempt, SMS sent inside the transaction, roles read under the lock, deadlock-free supersede; test hook behind `ENABLE_TEST_HOOKS` + loopback; AD-LOG-02 in all six states. Developer decisions: no per-account code-guessing limit for now (accepted risk), a lock after the password step does not stop the right code, "1 minutes" title left. Tests AUTH-TC-189..240.
 - AUTH-005 done 2026-12-02: refresh rotation (one-time use; reuse revokes the session; a replaced token always records `refresh_token_reused`), logout (204, idempotent), a login with an older cookie of the same account revokes that session; frontend: cross-tab Web Lock around refresh/logout (10 s bounds), startup restore, sign-out only on 401 `SESSION_EXPIRED`, pending-logout retry for shared computers, "Log out" on Home + logged-out notice on /login (developer). Developer decisions: shared per-IP limiter kept (accepted risk), no grace window after a lost reply (accepted risk). Tests AUTH-TC-241..299.
-- Follow-up (final review): the first logins right after the API starts took 5–15 s in an isolated e2e run (warm server fast); check cold-start latency (DB pool, localhost resolution) during `/security-review`.
 - AUTH-006 done 2026-12-02: access token carries `sid`; `authenticate` reads session + account + roles in one PK statement and refuses revoked/ended sessions, other-school tokens, disabled and non-staff accounts (401); roles fresh from the DB; `authorize` / `requirePermission` (every listed, codes validated at build); `GET /api/auth/me` (404 on non-school hosts); JWT HS256 + required `exp`. Frontend `ProtectedRoute` (signed out → /login, no access → Home), startup restore retried on non-401 failures, return to the requested page (safe paths only). Developer decisions: session check on every request; no-access → Home. Tests AUTH-TC-300..335.
 - AUTH-007 done 2026-12-02 (backend; screens pending Figma AUTH-Q-002): forgot always answers the same (same work for every case; email sent after commit, a failure withdraws the link and still answers 200), 30-minute single-use hashed links built from school.slug + APP_BASE_DOMAIN [+ APP_PUBLIC_PORT], 3 per hour; reset sets the password (not the current one), unlocks, revokes every session and pending two-step attempt, and refuses a login whose password changed after its check; reusable `setPasswordFromLink`. Developer decisions: APP_PUBLIC_PORT, generic 200 on email failure, email text assumed. Tests AUTH-TC-336..351.
 - AUTH-008 done 2026-12-02 (backend; screen pending Figma): `POST /api/auth/invitation/accept` sets the first password through `setPasswordFromLink` (`firstPassword`), staff accounts only (developer), no sign-in, lockout counters cleared; internal `createInvitation` (72 h hashed link, refuses unusable targets before any write: 409 has a password, 404 otherwise; inviter same school or super admin via the trigger; email after commit, withdrawn on failure). Open: inviter not on the event (no column; needs a migration), `users.create` check belongs to staff management. Tests AUTH-TC-352..362.
 - AUTH-009 done 2026-12-02 (backend; screen pending Figma AUTH-Q-004): super admin on `admin.<APP_BASE_DOMAIN>` (only super admins found there, always two-step, `schoolId` null, lockout with Asia/Kolkata unlock time), every account kept on its own portal for login, two-step, refresh, logout and access tokens (`portal.scope.js`, `requireSignInPortal`); `authenticate` school-only by default, `authenticateAnyPortal` opt-in (only `/me`), `requireSchoolUser` for school-data routes. Open: super admin forgot/reset later (developer). Tests AUTH-TC-363..375.
-- Follow-up (AUTH-010): one e2e run had a 5 s timeout waiting for the branding on page load in `lockout.spec.js` (three later full runs passed); harden page-load waits together with the cold-start latency follow-up.
-- Next ticket: AUTH-010 (full auth journeys end to end).
+- AUTH-010 done 2026-12-03: cross-ticket e2e journeys, parity sweep, all AD-LOG-01/02 states as visual baselines (80 e2e tests). The role-gating journey is deferred by the developer to the first role-gated page. Tests AUTH-TC-376..390.
+- Module review 2026-12-03 (stage 9): `/security-review` reported no vulnerabilities; `/db-design-review diff` had no blockers, its fixes are AUTH-TC-391..398; the final `/code-review` found six issues, all fixed (AUTH-TC-399..404): two-step verify used a second pool connection inside its transaction (simultaneous verifies could block each other), an old password could still open a two-step attempt during a reset, forgot for an account without an email, `COOKIE_SECURE` now required in production, cached data dropped when a session ends, duplicate `PRIMARY` on MySQL 8.0.16-8.0.18.
+- Final runs 2026-12-03: `npm run check` passes (shared 142, backend 750, frontend 219); full e2e 80 of 80 twice in a row.
+
+## Next actions
+
+- Developer or lead: merge `feature/auth` into `testing` from the main checkout (SETUP.md step 6b). Production needs `COOKIE_SECURE=true`, and real SMS and email senders (production refuses the log-only ones).
 - Open design questions in figma.md (school colour theming, eye-off icon, branding failed state, description missing) and AUTH-Q-002, AUTH-Q-004.
 - Services must follow "Rules for services" in db.md (the school comes from the host; token lookups check the school; the inviter may create accounts), with tests. Map the trigger errors (`trg_*`) like the constraint names. Also apply "Notes for stage 4" in db.md (SMS stub outside production, email rule order).
 
@@ -40,6 +44,7 @@ Last updated: 2026-12-02 (AUTH-009 done)
 
 ## Risks to remember
 
+- Logins can stall for seconds on the development machine, most likely while MySQL waits for the disk at COMMIT (seen 1-2 s in the monitor, over 10 s once without it; see the AUTH-010 ticket). Measure commit times on the real server before rollout.
 - The migration account needs the TRIGGER privilege plus SUPER, or `log_bin_trust_function_creators=1` (see `docs/ARCHITECTURE.md`); checked only with root locally.
 - Visual baselines are Chromium on Windows only; a Linux CI needs its own set.
 - Rate limiters use an in-memory store: a shared store is needed before running several API instances.

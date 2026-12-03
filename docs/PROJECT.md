@@ -30,7 +30,7 @@ Source: Figma file `xDYOVupqR2rj80pAQUKnfS`, page "04 - School Administration".
 
 | Module | Prefix | Figma section | Status |
 | ------ | ------ | ------------- | ------ |
-| auth (authentication + authorization, schools and branding) | AUTH | "Log in flow" (306:23601), AD-LOG-01..02 | In progress (first module) |
+| auth (authentication + authorization, schools and branding) | AUTH | "Log in flow" (306:23601), AD-LOG-01..02 | Done on `feature/auth` (2026-12-03), not in `testing` yet; 4 screens wait for Figma |
 | students | STU | "Students" (306:23603), AD-STU-01..24 | Planned (after auth is in `testing`) |
 | parents | PAR | "Parents" (306:23604), AD-PAR-01..05 | Planned (after auth is in `testing`) |
 

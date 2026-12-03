@@ -97,7 +97,7 @@ Sign-in sessions and tokens
 Forgot and reset password
 
 - AUTH-BR-24: "Forgot password?" accepts an email or staff ID. It always answers "If an account exists, we've sent a reset link to its email address", whether or not one exists (developer, Q17). Also when the email cannot be sent: the link is then withdrawn (the earlier link stays live) and the failure is logged without personal data (developer, 2026-12-02, D2). Note: the email is sent after the link is saved and only a sent link spends that time, so a real email provider must send through a queue or outbox (the request only enqueues) to keep known and unknown accounts equally fast.
-- AUTH-BR-25: A reset link is sent only for an active account with a staff or super admin role. It works once, expires after 30 minutes, and only a hash of its token is stored. Asking again makes earlier links stop working.
+- AUTH-BR-25: A reset link is sent only for an active account with a staff or super admin role, a password and an email (an account without an email gets the same generic answer and no link). It works once, expires after 30 minutes, and only a hash of its token is stored. Asking again makes earlier links stop working.
 - AUTH-BR-26: At most 3 reset requests per hour per account, plus the per-IP rate limit on sign-in routes.
 - AUTH-BR-27: The new password follows AUTH-BR-07, must differ from the current one, and must be typed twice to confirm. After the reset the account unlocks (AUTH-BR-09) and every sign-in session ends (AUTH-BR-22).
 - AUTH-BR-28: Every staff account has an email address, so a person who logs in with staff ID can still reset. For now the email is not sent: in development and tests the reset link is written to the server log (developer, Q18).
@@ -130,7 +130,7 @@ Security log and limits
 
 ## Interfaces
 
-API contract fixed in stage 4 (2026-12-01, pending developer approval). Schemas, messages, error codes and constants are exported by `@real-estate/shared`: schemas in `shared/src/schemas/auth.schema.js`, messages in `shared/src/messages/auth.messages.js`, codes in `shared/src/errors/codes.js`, constants (roles, permissions, ENUM lists, `AUTH_RULES`) in `shared/src/constants/auth.js`, lengths in `LIMITS.auth`.
+API contract fixed in stage 4 (2026-12-01, approved by the developer). Schemas, messages, error codes and constants are exported by `@real-estate/shared`: schemas in `shared/src/schemas/auth.schema.js`, messages in `shared/src/messages/auth.messages.js`, codes in `shared/src/errors/codes.js`, constants (roles, permissions, ENUM lists, `AUTH_RULES`) in `shared/src/constants/auth.js`, lengths in `LIMITS.auth`.
 
 ### Common rules
 
@@ -216,22 +216,24 @@ See [figma.md](figma.md): AD-LOG-01 Login (5 states) and AD-LOG-02 Two-step veri
 
 ## Acceptance criteria
 
-- [ ] The login page of `<slug>.<domain>` shows that school's branding and current academic session. An unknown slug shows "school not found".
-- [ ] A non-admin staff member with the right email or staff ID and password is signed in, and the Home page opens.
-- [ ] An admin-role account is not signed in after the password alone. A code is written to the server log, and the right code signs them in.
-- [ ] A wrong password and an unknown identifier give the same message.
-- [ ] The 5th wrong password in a row locks the account for 5 minutes. During the lock, even the right password shows the Locked message with the unlock time. After 5 minutes, login works again.
-- [ ] A wrong code shows the tries left. The 3rd wrong code ends the attempt. A code older than 5 minutes is refused as expired.
-- [ ] Resend is refused before 30 s and after 5 resends. After a resend, the older code is refused.
-- [ ] A disabled account, a parent or student account, and an admin without a mobile number get their messages only after the right password.
-- [ ] Without "Keep me logged in" the refresh cookie is a browser-session cookie and the session ends after 12 hours. With it, the session lasts 30 days.
-- [ ] Refresh rotates the token. Reusing an old refresh token revokes the chain and records an event.
-- [ ] Logout ends only the current sign-in session.
-- [ ] Forgot password always gives the same answer, and writes a link to the log only for an active staff account. The link works once and for 30 minutes, and a 4th request within an hour is not sent.
-- [ ] A reset sets the new password, unlocks the account and ends all its sign-in sessions.
-- [ ] `authenticate` and `authorize` / `requirePermission` return 401 and 403 in the shared shape. Data of another school is never returned.
-- [ ] Every security event in AUTH-BR-36 is recorded, with no secrets.
-- [ ] Every validation message is the same in the API response, the form and on screen.
+All met on 2026-12-03 (proof: `docs/execution/auth/TEST-CASES.md`). The forgot, reset, invitation and platform screens are not built (AUTH-Q-002, AUTH-Q-004), so those flows are proven through the API only.
+
+- [x] The login page of `<slug>.<domain>` shows that school's branding and current academic session. An unknown slug shows the app's Not found page (a "school not found" screen is not designed).
+- [x] A non-admin staff member with the right email or staff ID and password is signed in, and the Home page opens.
+- [x] An admin-role account is not signed in after the password alone. A code is written to the server log, and the right code signs them in.
+- [x] A wrong password and an unknown identifier give the same message.
+- [x] The 5th wrong password in a row locks the account for 5 minutes. During the lock, even the right password shows the Locked message with the unlock time. After 5 minutes, login works again.
+- [x] A wrong code shows the tries left. The 3rd wrong code ends the attempt. A code older than 5 minutes is refused as expired.
+- [x] Resend is refused before 30 s and after 5 resends. After a resend, the older code is refused.
+- [x] A disabled account, a parent or student account, and an admin without a mobile number get their messages only after the right password.
+- [x] Without "Keep me logged in" the refresh cookie is a browser-session cookie and the session ends after 12 hours. With it, the session lasts 30 days.
+- [x] Refresh rotates the token. Reusing an old refresh token revokes the chain and records an event.
+- [x] Logout ends only the current sign-in session.
+- [x] Forgot password always gives the same answer, and writes a link to the log only for an active staff account. The link works once and for 30 minutes, and a 4th request within an hour is not sent.
+- [x] A reset sets the new password, unlocks the account and ends all its sign-in sessions.
+- [x] `authenticate` and `authorize` / `requirePermission` return 401 and 403 in the shared shape. Data of another school is never returned.
+- [x] Every security event in AUTH-BR-36 is recorded, with no secrets.
+- [x] Every validation message is the same in the API response, the form and on screen.
 
 ## Tests and verification
 
@@ -251,7 +253,7 @@ See [figma.md](figma.md): AD-LOG-01 Login (5 states) and AD-LOG-02 Two-step veri
 - Assumption (AUTH-009, review): a platform account without the `super_admin` role (active or disabled) gets 401 `INVALID_CREDENTIALS` and its right password counts as a wrong password (`login_failed`, can lock; the count is never reset by it); the platform SMS text `sms.twoStepCodePlatform` ("… your platform verification code …") is assumed wording.
 - Assumption: the messages for disabled, not-staff and missing-mobile accounts use the existing "Login error" box of AD-LOG-01 / Error.
 - Assumption: a two-step attempt expires 15 minutes after the password step (AUTH-BR-17).
-- Stage 4 assumptions (2026-12-01, to approve):
+- Stage 4 assumptions (2026-12-01, approved):
   - The branding route stays `GET /api/schools/current/branding` as in this spec and db.md (the stage-4 brief called it `/api/auth/branding`; either works, the developer chooses).
   - The first-password route is `POST /api/auth/invitation/accept` with `{ token, password, confirmPassword }`, the reset uses the same field names.
   - `ACCOUNT_LOCKED` is HTTP 423; a wrong or expired code and an ended attempt are 401; resend limits are 429; an invalid or expired link is 400 `LINK_INVALID`; every refresh failure, reuse included, is 401 `SESSION_EXPIRED`.

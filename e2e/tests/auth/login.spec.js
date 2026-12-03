@@ -257,5 +257,37 @@ test.describe('AUTH-002 sign in on /login', () => {
         fullPage: true,
       });
     });
+
+    // AUTH-010: the Loading state (Figma 263:114, compared at 1440 x 1000 in AUTH-002,
+    // docs/execution/auth/screenshots/AUTH-002/login-loading-*.png); the login answer is held so
+    // the state stays on screen. Animations are stopped by toHaveScreenshot.
+    test(`Loading state: visual and no horizontal scroll at ${width}x${height}`, async ({
+      page,
+    }) => {
+      let release;
+      const held = new Promise((resolve) => {
+        release = resolve;
+      });
+      await page.route(`**${LOGIN_PATH}`, async (route) => {
+        await held;
+        await route.abort();
+      });
+      await page.setViewportSize({ width, height });
+      const login = await openLogin(page);
+      await login.logIn({
+        identifier: FIGMA_IDENTIFIER,
+        password: FIGMA_PASSWORD,
+        keepLoggedIn: true,
+      });
+      await expect(login.submit).toHaveAttribute('aria-busy', 'true');
+      await expect(login.identifier).toBeDisabled();
+      await page.mouse.move(0, 0);
+
+      expect(await login.hasNoHorizontalScroll()).toBe(true);
+      await expect(page).toHaveScreenshot(`login-loading-${width}x${height}.png`, {
+        fullPage: true,
+      });
+      release();
+    });
   }
 });

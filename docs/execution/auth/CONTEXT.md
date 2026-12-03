@@ -1,6 +1,6 @@
 # auth: context pack for agents
 
-Read this first; open the full docs only for the detail you need. Updated after every ticket (last: 2026-12-02, AUTH-009 done; next AUTH-010).
+Read this first; open the full docs only for the detail you need. Updated after every ticket (last: 2026-12-03, all tickets done).
 
 ## Boundaries
 - Folder `real-estate-claude-auth`, branch `feature/auth` only. Agents never commit or push (the lead does). No sub-agents, no worktrees.
@@ -19,7 +19,7 @@ Read this first; open the full docs only for the detail you need. Updated after 
 | Backend shared | `middlewares/` (`validate`, `authenticate`, `rateLimiter` `authLimiter`/`createRateLimiter`, `errorHandler`), `utils/` (`jwt.js`, `cookies.js`, `password.js`, `time.js` `formatClockTime`, `logger.js` `serializeError`, `AppError`) | |
 | Frontend | `frontend/src/modules/auth/` (`api/authApi.js`, `store/authSlice.js` (credentials + pending challenge, memory only), `pages/Login/`, `pages/TwoStepVerification/` (`/login/verify`), `store/session.js` (`restoreSession`, `watchSessionEnd`), `store/pendingLogout.js`, `hooks/useLogout.js`, `components/SchoolBrand/`), `components/ui/` (AuthLayout/AuthCard, BrandLogo, TextInput, PasswordInput, Checkbox, Primary/TertiaryButton, Alert), `services/api/baseApi.js` (refresh only for token-sent requests; `NO_REFRESH_PATHS`), `styles/tokens.css` | Token and user only in Redux memory |
 | E2E | `e2e/global-setup.js`, `e2e/fixtures/` (`portal.js`, `reset-greenfield-activity.cjs` resets every fixture school, `seeders/`), `e2e/pages/auth/LoginPage.page.js`, `e2e/tests/auth/*.spec.js` (+ `-snapshots`) | API webServer never reused |
-| Tracking | `docs/execution/auth/` board `README.md`, `STATUS.md`, `TEST-CASES.md` (last row AUTH-TC-375), `tickets/`, `screenshots/` | |
+| Tracking | `docs/execution/auth/` board `README.md`, `STATUS.md`, `TEST-CASES.md` (last row AUTH-TC-404), `tickets/`, `screenshots/` | |
 
 ## Conventions
 - Routes: `authLimiter` → `resolvePortal` → `requireSchoolPortal` (or platform check) → `validate({ body })` → controller. The school comes from the host, never the body.
@@ -55,6 +55,7 @@ Read this first; open the full docs only for the detail you need. Updated after 
 
 ## Checklist before you hand back (what the reviews kept finding)
 - Locks: users row locked FIRST in every write transaction; never a locking read or UPDATE by a non-unique index that may match no row (gap-lock deadlock) — plain read after the users-row lock, then write by primary key. Concurrency test with the SAME account and with DIFFERENT fresh accounts.
+- Inside an open transaction every query passes `{ transaction }`: a read without it needs a second pool connection, and as many requests as the pool has (5) then block each other (AUTH-TC-399).
 - Failure after commit: prepare everything that can fail (reads, tokens, permissions, sending) BEFORE the commit, or inside the same transaction; a 500 must never leave a half-done state (used code, session without cookie).
 - Fresh clock: take `now` after slow steps (bcrypt, row lock) unless injected.
 - Timing: known vs unknown accounts do the same work (same queries/transactions) before answering.
@@ -64,6 +65,9 @@ Read this first; open the full docs only for the detail you need. Updated after 
 - Server time, not browser time, for countdowns and unlock times (response `Date` header).
 - E2E: one fixture account per state-changing journey; reset its state before each attempt (CI retries); clean every fixture school's activity in global setup.
 - Every TEST-CASES row is proven by its test; list what is not tested and why.
+
+- AUTH-010 adds one account per cross-ticket journey, `restoreAccount()` (seeded password back) and `e2e/fixtures/create-invitation.mjs` (calls the real `createInvitation`, `_test` only).
+- Event types and revoke reasons: use `AUTH_EVENTS` / `REVOKE_REASONS` from `@real-estate/shared`, never string literals.
 
 ## Known gotchas
 See `docs/execution/wiki/gotchas.md`. Most relevant: DATETIME has whole seconds; Windows CRLF vs Prettier (format only your own files); baselines are `-chromium-win32`; only one agent runs integration/e2e tests against the `_test` DB at a time; e2e global setup must delete fixture rows' activity before undoing seeders.

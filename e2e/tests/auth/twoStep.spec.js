@@ -188,102 +188,293 @@ test.describe('AUTH-004 two-step verification on /login/verify', () => {
     });
   });
 
-  // Visual baselines (full page) and no horizontal scroll for Default and Wrong code, at the Figma
-  // frame size and the responsive sizes. A real challenge's countdown and mobile change every run,
-  // so the login and verify answers are stubbed with the Figma sample values (contract shapes
-  // from the README "Interfaces", messages from shared) and the browser clock is fixed, so the
-  // countdown text stays still. The real API is covered by the journeys above. The 1440 x 1000
-  // states were checked against Figma 322:32637 and 322:32705 in the frontend stage
-  // (docs/execution/auth/screenshots/AUTH-004/).
-  const FIXED_NOW = new Date('2026-12-02T05:00:36.000Z');
-  const stubLogin = (page, { resendInSeconds }) =>
-    page.route(`**${LOGIN_PATH}`, (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: { Date: FIXED_NOW.toUTCString() },
-        body: JSON.stringify({
-          success: true,
-          data: {
-            status: 'two_step_required',
-            challengeToken: 'f'.repeat(64),
-            fullName: 'Meera Nair',
-            mobileMasked: '+91 98450 ••••5',
-            codeExpiresAt: new Date(FIXED_NOW.getTime() + 300_000).toISOString(),
-            resendAvailableAt: new Date(FIXED_NOW.getTime() + resendInSeconds * 1000).toISOString(),
-            triesLeft: 3,
-          },
-        }),
-      }),
-    );
-  const openStubbed = async (page, { width, height }, { resendInSeconds }) => {
-    await page.clock.setFixedTime(FIXED_NOW);
-    await stubLogin(page, { resendInSeconds });
-    await page.setViewportSize({ width, height });
-    const login = new LoginPage(page);
-    await login.goto();
-    await login.waitForBranding(GREENFIELD.name);
-    await login.logIn({ identifier: 'meera.nair@greenfield.edu.in', password: 'Sample1234' });
-    const twoStep = new TwoStepPage(page);
-    await expect(twoStep.heading).toBeVisible();
-    await expect(twoStep.brandPanel).not.toHaveAttribute('aria-busy', 'true');
-    await page.evaluate(() => document.fonts.ready);
-    return twoStep;
-  };
-
-  for (const size of [
-    { width: 1440, height: 1000 },
-    { width: 1366, height: 768 },
-    { width: 1280, height: 720 },
-    { width: 375, height: 812 },
-  ]) {
-    const { width, height } = size;
-    test(`Default state: visual and no horizontal scroll at ${width}x${height}`, async ({
-      page,
-    }) => {
-      const twoStep = await openStubbed(page, size, { resendInSeconds: 24 });
-      await expect(twoStep.resend).toHaveText('Resend code (again in 0:24)');
-      await twoStep.code.fill('482917');
-      await twoStep.code.blur();
-
-      expect(await twoStep.hasNoHorizontalScroll()).toBe(true);
-      await expect(page).toHaveScreenshot(`two-step-default-${width}x${height}.png`, {
-        fullPage: true,
-      });
-    });
-
-    test(`Wrong code state: visual and no horizontal scroll at ${width}x${height}`, async ({
-      page,
-    }) => {
-      const message = formatMessage(authMessages.errors.codeWrong, { n: 2 });
-      await page.route(`**${VERIFY_PATH}`, (route) =>
+  // Visual states with stubbed answers: these tests check layout only (what each state looks like);
+  // the real API behaviour of each state is proven by the journeys above, the AUTH-010 journeys and
+  // the RTL/supertest rows of AUTH-004.
+  test.describe('visual states (stubbed answers)', () => {
+    // Visual baselines (full page) and no horizontal scroll for Default and Wrong code, at the Figma
+    // frame size and the responsive sizes. A real challenge's countdown and mobile change every run,
+    // so the login and verify answers are stubbed with the Figma sample values (contract shapes
+    // from the README "Interfaces", messages from shared) and the browser clock is fixed, so the
+    // countdown text stays still. The real API is covered by the journeys above. The 1440 x 1000
+    // states were checked against Figma 322:32637 and 322:32705 in the frontend stage
+    // (docs/execution/auth/screenshots/AUTH-004/).
+    const FIXED_NOW = new Date('2026-12-02T05:00:36.000Z');
+    // The Resend state shows the browser's clock time: a fixed zone for every test of this describe
+    // (the visual states only), so the baseline is the same on every machine.
+    test.use({ timezoneId: 'Asia/Kolkata' });
+    const stubLogin = (page, { resendInSeconds }) =>
+      page.route(`**${LOGIN_PATH}`, (route) =>
         route.fulfill({
-          status: 401,
+          status: 200,
           contentType: 'application/json',
+          headers: { Date: FIXED_NOW.toUTCString() },
           body: JSON.stringify({
-            success: false,
-            error: {
-              code: ERROR_CODES.TWO_STEP_CODE_WRONG.code,
-              message,
-              details: { triesLeft: 2 },
+            success: true,
+            data: {
+              status: 'two_step_required',
+              challengeToken: 'f'.repeat(64),
+              fullName: 'Meera Nair',
+              mobileMasked: '+91 98450 ••••5',
+              codeExpiresAt: new Date(FIXED_NOW.getTime() + 300_000).toISOString(),
+              resendAvailableAt: new Date(
+                FIXED_NOW.getTime() + resendInSeconds * 1000,
+              ).toISOString(),
+              triesLeft: 3,
             },
           }),
         }),
       );
-      const twoStep = await openStubbed(page, size, { resendInSeconds: 0 });
-      await twoStep.submitCode('482971');
-      await expect.poll(() => twoStep.fieldError()).toBe(message);
-      await expect(twoStep.resend).toBeEnabled();
-      // The focus goes back to the field after a wrong code; Figma's frame shows no focus ring.
-      await expect(twoStep.code).toBeFocused();
-      await twoStep.code.blur();
-      // The pointer leaves Verify code (Figma shows its default colour, not hover).
-      await page.mouse.move(0, 0);
+    // clock 'fixed': Date.now() stays at FIXED_NOW (timers still run), so the countdown text stays
+    // still. clock 'install': fake timers from FIXED_NOW, so a test can pause them (Success).
+    const openStubbed = async (page, { width, height }, { resendInSeconds, clock = 'fixed' }) => {
+      if (clock === 'install') await page.clock.install({ time: FIXED_NOW });
+      else await page.clock.setFixedTime(FIXED_NOW);
+      await stubLogin(page, { resendInSeconds });
+      await page.setViewportSize({ width, height });
+      const login = new LoginPage(page);
+      await login.goto();
+      await login.waitForBranding(GREENFIELD.name);
+      await login.logIn({ identifier: 'meera.nair@greenfield.edu.in', password: 'Sample1234' });
+      const twoStep = new TwoStepPage(page);
+      await expect(twoStep.heading).toBeVisible();
+      await expect(twoStep.brandPanel).not.toHaveAttribute('aria-busy', 'true');
+      await page.evaluate(() => document.fonts.ready);
+      return twoStep;
+    };
 
-      expect(await twoStep.hasNoHorizontalScroll()).toBe(true);
-      await expect(page).toHaveScreenshot(`two-step-wrong-code-${width}x${height}.png`, {
-        fullPage: true,
+    for (const size of [
+      { width: 1440, height: 1000 },
+      { width: 1366, height: 768 },
+      { width: 1280, height: 720 },
+      { width: 375, height: 812 },
+    ]) {
+      const { width, height } = size;
+      test(`Default state: visual and no horizontal scroll at ${width}x${height}`, async ({
+        page,
+      }) => {
+        const twoStep = await openStubbed(page, size, { resendInSeconds: 24 });
+        await expect(twoStep.resend).toHaveText('Resend code (again in 0:24)');
+        await twoStep.code.fill('482917');
+        await twoStep.code.blur();
+
+        expect(await twoStep.hasNoHorizontalScroll()).toBe(true);
+        await expect(page).toHaveScreenshot(`two-step-default-${width}x${height}.png`, {
+          fullPage: true,
+        });
       });
-    });
-  }
+
+      test(`Wrong code state: visual and no horizontal scroll at ${width}x${height}`, async ({
+        page,
+      }) => {
+        const message = formatMessage(authMessages.errors.codeWrong, { n: 2 });
+        await page.route(`**${VERIFY_PATH}`, (route) =>
+          route.fulfill({
+            status: 401,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              success: false,
+              error: {
+                code: ERROR_CODES.TWO_STEP_CODE_WRONG.code,
+                message,
+                details: { triesLeft: 2 },
+              },
+            }),
+          }),
+        );
+        const twoStep = await openStubbed(page, size, { resendInSeconds: 0 });
+        await twoStep.submitCode('482971');
+        await expect.poll(() => twoStep.fieldError()).toBe(message);
+        await expect(twoStep.resend).toBeEnabled();
+        // The focus goes back to the field after a wrong code; Figma's frame shows no focus ring.
+        await expect(twoStep.code).toBeFocused();
+        await twoStep.code.blur();
+        // The pointer leaves Verify code (Figma shows its default colour, not hover).
+        await page.mouse.move(0, 0);
+
+        expect(await twoStep.hasNoHorizontalScroll()).toBe(true);
+        await expect(page).toHaveScreenshot(`two-step-wrong-code-${width}x${height}.png`, {
+          fullPage: true,
+        });
+      });
+
+      // AUTH-010: the other AD-LOG-02 states (Verifying 339:36214, Success 322:32933, Code expired
+      // 322:32781, Resend 322:32856), compared at 1440 x 1000 in AUTH-004
+      // (docs/execution/auth/screenshots/AUTH-004/); the baselines here add the four sizes.
+      test(`Verifying state: visual and no horizontal scroll at ${width}x${height}`, async ({
+        page,
+      }) => {
+        let release;
+        const held = new Promise((resolve) => {
+          release = resolve;
+        });
+        await page.route(`**${VERIFY_PATH}`, async (route) => {
+          await held;
+          await route.abort();
+        });
+        const twoStep = await openStubbed(page, size, { resendInSeconds: 24 });
+        await twoStep.submitCode('482917');
+        await expect(twoStep.verify).toHaveAttribute('aria-busy', 'true');
+        await expect(twoStep.resend).toBeDisabled();
+        await expect(twoStep.resend).toHaveText('Resend code (again in 0:24)');
+        await page.mouse.move(0, 0);
+
+        expect(await twoStep.hasNoHorizontalScroll()).toBe(true);
+        await expect(page).toHaveScreenshot(`two-step-verifying-${width}x${height}.png`, {
+          fullPage: true,
+        });
+        release();
+      });
+
+      test(`Success state: visual and no horizontal scroll at ${width}x${height}`, async ({
+        page,
+      }) => {
+        await page.route(`**${VERIFY_PATH}`, (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              success: true,
+              data: {
+                status: 'signed_in',
+                accessToken: 'e2e.stub.token',
+                // The shape of a real verify answer (a Greenfield principal, copied from the e2e API
+                // on 2026-12-02), with the Figma sample person.
+                user: {
+                  id: 101,
+                  fullName: 'Meera Nair',
+                  email: 'meera.nair@greenfield.edu.in',
+                  staffId: 'GIS-STF-0001',
+                  mobileMasked: '+91 98450 ••••5',
+                  schoolId: 1,
+                  roles: ['principal'],
+                  permissions: [
+                    'parents.create',
+                    'parents.edit',
+                    'parents.invite',
+                    'parents.unlink',
+                    'parents.view',
+                    'roles.manage',
+                    'roles.view',
+                    'students.allocate_class',
+                    'students.create',
+                    'students.edit',
+                    'students.import',
+                    'students.manage_documents',
+                    'students.promote',
+                    'students.transfer',
+                    'students.view',
+                    'users.assign_roles',
+                    'users.create',
+                    'users.disable',
+                    'users.edit',
+                    'users.view',
+                  ],
+                  school: {
+                    id: 1,
+                    slug: GREENFIELD.slug,
+                    name: GREENFIELD.name,
+                    shortName: GREENFIELD.short_name,
+                    timeZone: GREENFIELD.time_zone,
+                  },
+                },
+              },
+            }),
+          }),
+        );
+        const twoStep = await openStubbed(page, size, { resendInSeconds: 0, clock: 'install' });
+        await twoStep.code.fill('482917');
+        // Home opens 1 s after Verified: the page's timers are paused first, so the state stays.
+        // pauseAt must lie ahead of the page's clock when the call arrives: 5 s ahead (nothing on
+        // the page is due within 5 s: Resend is already open and the code works for 5 minutes).
+        const now = await page.evaluate(() => Date.now());
+        await page.clock.pauseAt(now + 5_000);
+        await twoStep.verify.click();
+        await expect
+          .poll(() => TwoStepPage.lines(twoStep.status))
+          .toEqual([authMessages.alerts.verifiedTitle, authMessages.alerts.verifiedText]);
+        await expect(page).toHaveURL((url) => url.pathname === '/login/verify');
+        await page.mouse.move(0, 0);
+
+        expect(await twoStep.hasNoHorizontalScroll()).toBe(true);
+        await expect(page).toHaveScreenshot(`two-step-success-${width}x${height}.png`, {
+          fullPage: true,
+        });
+      });
+
+      test(`Code expired state: visual and no horizontal scroll at ${width}x${height}`, async ({
+        page,
+      }) => {
+        await page.route(`**${VERIFY_PATH}`, (route) =>
+          route.fulfill({
+            status: 401,
+            contentType: 'application/json',
+            // The real answer: the shared error code and message, no details (README Interfaces;
+            // errorHandler leaves out absent fields and details).
+            body: JSON.stringify({
+              success: false,
+              error: {
+                code: ERROR_CODES.TWO_STEP_CODE_EXPIRED.code,
+                message: ERROR_CODES.TWO_STEP_CODE_EXPIRED.message,
+              },
+            }),
+          }),
+        );
+        const twoStep = await openStubbed(page, size, { resendInSeconds: 0 });
+        await twoStep.submitCode('482917');
+        await expect
+          .poll(() => TwoStepPage.lines(twoStep.alert))
+          .toEqual([authMessages.errors.codeExpired, authMessages.alerts.codeExpiredText]);
+        await expect(twoStep.code).toHaveValue('');
+        await twoStep.code.blur();
+        await page.mouse.move(0, 0);
+
+        expect(await twoStep.hasNoHorizontalScroll()).toBe(true);
+        await expect(page).toHaveScreenshot(`two-step-code-expired-${width}x${height}.png`, {
+          fullPage: true,
+        });
+      });
+
+      test(`Resend state: visual and no horizontal scroll at ${width}x${height}`, async ({
+        page,
+      }) => {
+        await page.route(`**${RESEND_PATH}`, (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            headers: { Date: FIXED_NOW.toUTCString() },
+            body: JSON.stringify({
+              success: true,
+              data: {
+                codeSentAt: FIXED_NOW.toISOString(),
+                codeExpiresAt: new Date(FIXED_NOW.getTime() + 300_000).toISOString(),
+                resendAvailableAt: new Date(FIXED_NOW.getTime() + 30_000).toISOString(),
+                resendsLeft: 4,
+                mobileMasked: '+91 98450 ••••5',
+              },
+            }),
+          }),
+        );
+        const twoStep = await openStubbed(page, size, { resendInSeconds: 0 });
+        await expect(twoStep.resend).toBeEnabled();
+        await twoStep.resend.click();
+        // The time is the browser's (Asia/Kolkata, the describe's test.use above): 05:00 UTC is
+        // 10:30 AM.
+        await expect
+          .poll(() => TwoStepPage.lines(twoStep.status))
+          .toEqual([
+            formatMessage(authMessages.alerts.codeResentTitle, { time: '10:30 AM' }),
+            formatMessage(authMessages.alerts.codeResentText, { mobile: '+91 98450 ••••5' }),
+          ]);
+        await expect(twoStep.resend).toHaveText('Resend code (again in 0:30)');
+        await twoStep.code.blur();
+        await page.mouse.move(0, 0);
+
+        expect(await twoStep.hasNoHorizontalScroll()).toBe(true);
+        await expect(page).toHaveScreenshot(`two-step-resend-${width}x${height}.png`, {
+          fullPage: true,
+        });
+      });
+    }
+  });
 });
