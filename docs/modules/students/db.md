@@ -830,6 +830,7 @@ Without a search MySQL starts from the placements and sorts; it does not read th
 | 63 | DB + service | `last_changed_at`, `last_changed_by_user_id`, written with the version |
 | 66, 67 | – | Parents module. The mobile trigger and the slots already protect its writes |
 | 93 | – | The mark "No app access" on a guardian link: the Parents module adds the column in its own migration and decides how it is enforced. Until then no link is marked. Automatic access must look at **all** links of the parent in the school, not only at this student's, and read them under the parent's lock. The column needs a default of "not marked", because registration and import add links without naming it |
+| 94 | Service | Who loses slot 2 is read with `guardians_version`; the save checks that version under the student's lock (as 28, 64, 65), so the named guardian is still the right one |
 | 68 | Service | School and permission. A registered draft has no row |
 | 69, 70 | Service, screen | Continue saves with the version. Unsaved entries are only in the page's memory |
 | 71 | DB + service | No owner = temporary. Attaching is one conditional UPDATE (own upload, not attached, under 24 hours, one row affected), so it works once |

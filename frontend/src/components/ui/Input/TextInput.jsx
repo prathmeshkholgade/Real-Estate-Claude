@@ -4,6 +4,7 @@ import { FieldShell, describedBy, inputStyles as styles } from './FieldShell.jsx
 /**
  * Figma "Input / Text" (size L). Pass react-hook-form's register(...) props straight through
  * (React 19 passes ref as a prop). `error` is the message to show under the field.
+ * size: 'L' (48 px, the default) or 'M' (40 px).
  */
 export function TextInput({
   label,
@@ -11,6 +12,7 @@ export function TextInput({
   helperText,
   error,
   disabled,
+  size,
   className,
   type = 'text',
   ...inputProps
@@ -24,6 +26,7 @@ export function TextInput({
       helperText={helperText}
       error={error}
       disabled={disabled}
+      size={size}
       className={className}
     >
       <input

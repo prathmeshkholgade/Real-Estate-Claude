@@ -13,7 +13,8 @@ Last updated: 2026-12-04
 
 ## Next actions
 
-- The tickets of part 1 (STU-001 to 016) are approved (2026-12-04). Next: STU-002, 003 and 004, then the parallel ones (order on the board).
+- The tickets of part 1 (STU-001 to 016) are approved (2026-12-04). The developer asked to write the code first and test later. STU-002 is pushed but **not fully tested** (see its ticket); STU-003 and 004 are being written.
+- Before anything is called done: run the open tests, compare with Figma, `npm run check`.
 
 ## Blockers
 

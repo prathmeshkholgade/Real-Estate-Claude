@@ -1,0 +1,122 @@
+/* Figma "Progress / Steps" (266:2890): 24 px markers, 32 px connectors, 8 px gaps. */
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.marker {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-full);
+  font-size: var(--font-label-s-size);
+  line-height: var(--font-label-s-line-height);
+  font-weight: var(--font-weight-medium);
+}
+
+.name {
+  font-size: var(--font-label-m-size);
+  line-height: var(--font-label-m-line-height);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.done .marker,
+.current .marker {
+  background: var(--color-brand-default);
+  color: var(--color-text-on-brand);
+}
+
+.upcoming .marker {
+  background: var(--color-surface-raised);
+  border: var(--border-width-default) solid var(--color-border-control);
+  color: var(--color-text-secondary);
+}
+
+.upcoming .name {
+  color: var(--color-text-secondary);
+}
+
+.step .check {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.connector {
+  flex: 0 0 auto;
+  width: var(--space-8);
+  height: var(--border-width-strong);
+  background: var(--color-border-default);
+}
+
+.connectorDone {
+  background: var(--color-brand-default);
+}
+
+/* Under 640 px the steps stand one above the other: the connector is a short vertical line under the marker. */
+@media (max-width: 640px) {
+  .steps {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .step {
+    display: grid;
+    grid-template-columns: var(--space-6) minmax(0, 1fr);
+    column-gap: var(--space-2);
+    row-gap: var(--space-2);
+  }
+
+  .name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .connector {
+    grid-column: 1;
+    justify-self: center;
+    width: var(--border-width-strong);
+    height: var(--space-4);
+  }
+}
+
+/* Windows high contrast replaces background colours, except system colours: the filled markers and
+   the connectors would disappear without these. */
+@media (forced-colors: active) {
+  .done .marker,
+  .current .marker {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  .done .marker .check {
+    background-color: HighlightText;
+  }
+
+  .connector {
+    forced-color-adjust: none;
+    background-color: GrayText;
+  }
+
+  .connectorDone {
+    background-color: Highlight;
+  }
+}

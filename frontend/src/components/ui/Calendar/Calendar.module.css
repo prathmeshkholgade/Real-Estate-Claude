@@ -1,0 +1,163 @@
+/* Figma "Date picker / Calendar" (213:135) and "Date picker / Day" (213:134). */
+/* 7 days of 48 px and 16 px padding; on a phone the window width is the limit and the days get narrower. */
+.calendar {
+  width: calc(7 * var(--space-12) + 2 * var(--space-4));
+  max-width: calc(100vw - 2 * var(--space-2) - 2 * var(--border-width-default));
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+/* The calendar itself takes the focus when its empty part is pressed (so Escape still works). */
+.calendar:focus {
+  outline: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* "March 2014": the button that opens the years. Heading 4 style. */
+.title {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-heading-h4-size);
+  line-height: var(--font-heading-h4-line-height);
+  font-weight: var(--font-heading-h4-weight);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.title:hover {
+  background: var(--color-bg-subtle);
+}
+
+.title:focus-visible,
+.day:focus-visible,
+.year:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus-ring);
+  outline-offset: 0;
+}
+
+.grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Seven columns of at most 48 px: they get narrower on a phone, so the calendar fits the window. */
+.row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, var(--space-12)));
+  justify-content: center;
+}
+
+.weekday {
+  display: flex;
+  justify-content: center;
+  height: var(--space-6);
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line-height);
+  color: var(--color-text-secondary);
+}
+
+.day,
+.year {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: var(--space-12);
+  margin: 0;
+  padding: 0;
+  border: var(--border-width-default) solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-label-m-size);
+  line-height: var(--font-label-m-line-height);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.day:hover,
+.year:hover {
+  background: var(--color-bg-subtle);
+}
+
+.day:active,
+.year:active {
+  background: var(--color-brand-subtle);
+}
+
+.dayOutside {
+  color: var(--color-text-secondary);
+}
+
+.dayToday {
+  border-color: var(--color-brand-default);
+}
+
+.daySelected,
+.daySelected.dayOutside {
+  background: var(--color-brand-default);
+  border-color: transparent;
+  color: var(--color-text-on-brand);
+}
+
+.daySelected:hover {
+  background: var(--color-brand-hover);
+}
+
+.daySelected:active {
+  background: var(--color-brand-pressed);
+}
+
+/* Disabled day (Figma "State=Disabled"): grey and struck through. */
+.dayDisabled,
+.dayDisabled:hover,
+.dayDisabled:active {
+  background: transparent;
+  color: var(--color-text-disabled);
+  text-decoration: line-through;
+  cursor: default;
+}
+
+.years {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+/* Windows high contrast replaces background colours, except system colours: the chosen day (or
+   year) and the grey of a disabled one would be lost without these. */
+@media (forced-colors: active) {
+  .daySelected,
+  .daySelected.dayOutside {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+
+  .dayToday {
+    border-color: Highlight;
+  }
+
+  .dayDisabled,
+  .dayDisabled:hover,
+  .dayDisabled:active {
+    color: GrayText;
+  }
+}

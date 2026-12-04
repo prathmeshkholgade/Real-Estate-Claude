@@ -1,0 +1,35 @@
+/* Figma "Input / Date" (214:482). The field box is Input.module.css. */
+
+/* The calendar icon (Figma "Trailing icon", 20 px) is the button that opens the calendar, with a 32 px tap area. */
+.toggle {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.toggle::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--icon-md) - var(--space-8)) / 2);
+}
+
+.toggle:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus-ring);
+  outline-offset: var(--border-width-strong);
+}
+
+.toggle:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}

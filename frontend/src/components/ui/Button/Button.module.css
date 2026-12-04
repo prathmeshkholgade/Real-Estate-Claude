@@ -1,4 +1,7 @@
-/* Figma "Button / Primary" (212:90) and "Button / Tertiary" (212:286), sizes S, M, L. */
+/*
+ * Figma "Button / Primary" (212:90), "Button / Secondary" (212:188), "Button / Destructive" (212:384),
+ * "Button / Tertiary" (212:286) and "Button / Ghost-Icon" (212:464).
+ */
 .button {
   position: relative;
   display: inline-flex;
@@ -77,6 +80,47 @@
   color: var(--color-text-on-brand);
 }
 
+/* Secondary: white with the control outline. Hover grey, pressed blue tint (Figma 212:188). */
+.secondary {
+  background: var(--color-surface-raised);
+  border: var(--border-width-default) solid var(--color-border-control);
+  color: var(--color-text-primary);
+}
+
+.secondary:hover:not(:disabled, [aria-disabled='true']) {
+  background: var(--color-bg-subtle);
+}
+
+.secondary:active:not(:disabled, [aria-disabled='true']) {
+  background: var(--color-brand-subtle);
+  border-color: var(--color-brand-default);
+}
+
+.secondary:disabled {
+  background: var(--color-bg-subtle);
+  border-color: var(--color-border-default);
+  color: var(--color-text-disabled);
+}
+
+/* Destructive: red; pressed is darker than hover (Figma 212:384, tokens danger-hover and danger-pressed). */
+.destructive {
+  background: var(--color-status-error);
+  color: var(--color-text-on-brand);
+}
+
+.destructive:hover:not(:disabled, [aria-disabled='true']) {
+  background: var(--color-danger-hover);
+}
+
+.destructive:active:not(:disabled, [aria-disabled='true']) {
+  background: var(--color-danger-pressed);
+}
+
+.destructive:disabled {
+  background: var(--color-bg-subtle);
+  color: var(--color-text-disabled);
+}
+
 /* Tertiary */
 .tertiary {
   color: var(--color-brand-default);
@@ -101,7 +145,7 @@
   opacity: 0;
 }
 
-.spinner {
+.button .spinner {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -124,7 +168,87 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spinner {
+  .button .spinner {
+    animation-duration: 3s;
+  }
+}
+
+/* Ghost-Icon: 32 / 40 / 48 px square, 16 / 20 / 24 px icon (Figma 212:464). */
+.ghost {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.ghost:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus-ring);
+  outline-offset: var(--border-width-strong);
+}
+
+.ghostS {
+  width: var(--space-8);
+  height: var(--space-8);
+}
+
+.ghostM {
+  width: var(--space-10);
+  height: var(--space-10);
+}
+
+.ghostL {
+  width: var(--space-12);
+  height: var(--space-12);
+}
+
+.ghost .glyph {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.ghostS .glyph {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.ghostL .glyph {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+}
+
+.ghost:hover:not(:disabled, [aria-disabled='true']) {
+  background: var(--color-bg-subtle);
+}
+
+.ghost:active:not(:disabled, [aria-disabled='true']) {
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-pressed);
+}
+
+.ghost:disabled,
+.ghost[aria-disabled='true']:not(.loading) {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+.ghost.loading {
+  cursor: default;
+}
+
+.ghost.loading .glyph {
+  animation: spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ghost.loading .glyph {
     animation-duration: 3s;
   }
 }

@@ -207,6 +207,7 @@ Added after the database reviews (developer, 2026-12-03)
 Added with the parents module (developer, 2026-12-04)
 
 - STU-BR-93: Staff can mark a guardian "No app access" for one child. A parent who is marked for **any** child of the school never gets app access automatically, for any child (PAR-BR-36). A marked guardian cannot become the primary contact of the child the mark is for until it is removed; for another child the same parent can still be chosen as primary contact, and has access there (PAR-BR-37). The primary contact cannot be marked. Removing someone's app access sets the mark. Losing it automatically, because a third guardian became the primary contact (STU-BR-27), does not. A new registration adds no marks, but an existing parent who is chosen as a further guardian may be marked for another child, and is then passed over. The Parents module owns the mark: its column, migration, API and control.
+- STU-BR-94 (part 2): When staff make a guardian the primary contact, on the student profile or while linking, the screen names who loses app access **before** saving. The API gives it as `losesAppAccess`: `{ parentId, fullName }`, or `null` when nobody loses it, with the same name and shape as in the parents contract. It is the guardian who has the second place now, unless that is the one who becomes the primary contact (STU-BR-27). The save sends the `guardiansVersion` the person saw and is refused if it is old, so nobody else than the named guardian can lose access. Linking without "Make this parent the primary contact" never changes another guardian's access (STU-BR-26) and names nobody.
 
 ## Differences from Figma
 
@@ -390,6 +391,7 @@ Guardians
 - [ ] A mobile used by another parent of the school is refused with that parent's name. The same mobile at another school is accepted.
 - [ ] A student always has exactly one primary contact and at most 2 guardians with app access, and the primary contact is one of them.
 - [ ] Linking a guardian while the second app access place is empty gives it only to the new guardian, and changes nobody else's access. Linking one as the primary contact keeps access for the previous primary contact; the other guardian loses it and is not marked.
+- [ ] Before a guardian becomes the primary contact, on the profile or while linking, the screen names the guardian who loses app access, or nobody if none does. If the guardians changed meanwhile, the save is refused and nothing changes (STU-BR-94).
 - [ ] A parent marked "No app access" for any child of the school gets no app access automatically, for any child (added by the Parents module with the mark).
 
 - [ ] A principal or school admin can change a guardian's relationship, for that student only, and can make a linked guardian the primary contact. A guardian without a mobile is refused. Nobody else can do either.

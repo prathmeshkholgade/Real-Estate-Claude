@@ -8,6 +8,14 @@
   mask: var(--icon-src) center / contain no-repeat;
 }
 
+/* Windows high contrast replaces background colours, except system colours: without this the icon
+   would disappear. */
+@media (forced-colors: active) {
+  .icon {
+    background-color: CanvasText;
+  }
+}
+
 .lg {
   width: var(--icon-lg);
   height: var(--icon-lg);

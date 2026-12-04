@@ -1,0 +1,147 @@
+/*
+ * Figma "Input / FileUpload" (214:688): the drop zone is 104 px high with a dashed border (hover and
+ * dragging: blue tint and blue border, focus: 2px blue, filled: solid grey border and a file card,
+ * error: 2px red, disabled: grey). The box itself is the field box of Input.module.css; the
+ * selectors start with "div.box" so they win over it whichever stylesheet is loaded first.
+ */
+div.box {
+  position: relative;
+  min-height: 104px;
+  padding: 0;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0;
+  border-style: dashed;
+  cursor: pointer;
+}
+
+div.box:hover:not(.boxFile, .boxError),
+div.box.boxDragging {
+  background: var(--color-brand-subtle);
+  border-style: solid;
+  border-color: var(--color-brand-default);
+}
+
+div.box:focus-within,
+div.box.boxError,
+div.box.boxFile {
+  padding: 0;
+  border-style: solid;
+}
+
+div.box.boxFile {
+  cursor: default;
+}
+
+/* Disabled keeps the dashed grey box (the field box colours it). */
+div.box:has(input:disabled),
+div.box:has(input:disabled):hover {
+  background: var(--color-bg-subtle);
+  border-style: dashed;
+  border-color: var(--color-border-default);
+  cursor: default;
+}
+
+/* Over the zone, the file input catches the click and a dropped file; it is invisible. */
+.inputOverZone {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* A disabled input takes no drag events in some browsers: the box under it must get them, or a
+   dropped file would open in the browser. */
+.inputOverZone:disabled {
+  pointer-events: none;
+  cursor: default;
+}
+
+.zone {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+
+.uploadIcon {
+  color: var(--color-brand-default);
+}
+
+div.box:has(input:disabled) .uploadIcon {
+  color: var(--color-text-disabled);
+}
+
+.prompt {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--font-body-s-size);
+  line-height: var(--font-body-s-line-height);
+  color: var(--color-text-primary);
+}
+
+.browse {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-brand-default);
+}
+
+div.box:has(input:disabled) .prompt,
+div.box:has(input:disabled) .browse {
+  color: var(--color-text-disabled);
+}
+
+/* The file card: icon, name and status, then the buttons. A long name is cut with an ellipsis. */
+.file {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.fileIcon {
+  color: var(--color-text-secondary);
+}
+
+.details {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fileName,
+.fileStatus {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fileName {
+  font-size: var(--font-label-m-size);
+  line-height: var(--font-label-m-line-height);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+
+.fileStatus {
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line-height);
+  color: var(--color-text-secondary);
+}
+
+.replace {
+  flex: 0 0 auto;
+}

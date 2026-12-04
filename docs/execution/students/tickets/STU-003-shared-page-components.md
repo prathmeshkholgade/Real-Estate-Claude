@@ -1,6 +1,6 @@
 # STU-003: Build the shared page, table and dialog components
 
-- **Status:** ready-for-agent
+- **Status:** in progress
 - **Module:** students
 - **Blocked by:** STU-002
 - **Cites:** docs/modules/students/figma.md §Shared components

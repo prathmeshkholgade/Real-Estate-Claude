@@ -1,0 +1,44 @@
+/* Figma "Input / Search" (214:269). The field box is Input.module.css. */
+.leading {
+  color: var(--color-text-secondary);
+}
+
+.leadingDisabled {
+  color: var(--color-text-disabled);
+}
+
+/* The browser's own clear button would double ours. */
+.input::-webkit-search-cancel-button,
+.input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* Clear: the 20 px "x" (Figma "Clear search") with a 32 px tap area. */
+.clear {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.clear::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--icon-md) - var(--space-8)) / 2);
+}
+
+.clear:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus-ring);
+  outline-offset: var(--border-width-strong);
+}

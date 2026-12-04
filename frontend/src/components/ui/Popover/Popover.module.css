@@ -1,0 +1,15 @@
+/* The floating layer of the Dropdown menu (Figma 213:78) and the Date picker / Calendar (213:135). */
+.popover {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: calc(100vw - 2 * var(--space-2));
+  background: var(--color-surface-raised);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}

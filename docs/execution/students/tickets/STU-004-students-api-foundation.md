@@ -1,6 +1,6 @@
 # STU-004: Prepare the students API: locks, dates, files and routes
 
-- **Status:** ready-for-agent
+- **Status:** in progress
 - **Module:** students
 - **Blocked by:** STU-001
 - **Cites:** docs/modules/students/README.md §API contract, part 1; docs/modules/students/db.md §Locks and transactions, §How date rules take effect, §Personal data and retention; STU-BR-02, 03, 50, 71, 78

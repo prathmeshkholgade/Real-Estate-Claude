@@ -1,0 +1,91 @@
+/* Figma "Progress / Bar" (250:2637): label and count above an 8 px track. */
+.bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.labels {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.stacked .labels {
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.label {
+  margin: 0;
+  font-size: var(--font-label-m-size);
+  line-height: var(--font-label-m-line-height);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* Side by side, a long label wraps in the room that the count leaves it: it never squeezes it. */
+.bar:not(.stacked) .label {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.meta {
+  margin: 0;
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line-height);
+  overflow-wrap: anywhere;
+}
+
+/* The count keeps its natural width, up to half of the row: a longer one wraps (at 375 px too). */
+.count {
+  flex: 0 1 auto;
+  max-width: 50%;
+  text-align: right;
+  color: var(--color-text-secondary);
+}
+
+.errorText {
+  color: var(--color-status-error-text);
+}
+
+.track {
+  height: var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-subtle);
+}
+
+.fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-brand-default);
+}
+
+.complete {
+  background: var(--color-status-success);
+}
+
+.failed {
+  background: var(--color-status-error);
+}
+
+/* Windows high contrast replaces background colours, except system colours: without these the
+   fill would disappear and the track would have no edge. */
+@media (forced-colors: active) {
+  .track {
+    box-sizing: border-box;
+    border: var(--border-width-default) solid CanvasText;
+  }
+
+  .fill,
+  .complete,
+  .failed {
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+}

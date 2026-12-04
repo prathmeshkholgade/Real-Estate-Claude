@@ -13,6 +13,7 @@ The database covers both parts. Each part has its own API contract, tickets, bui
 
 - Part 2 also follows the mark "No app access" (STU-BR-93, developer, 2026-12-04), which changed STU-BR-26, 27, 65 and 67. The mark counts for **any** child of the school when access is given automatically (PAR-BR-36). Part 2 builds linking and "Make primary contact" without the mark and does not wait for the column; the Parents module adds the column in its own migration, and then the checks in registration, linking and "Make primary contact", with tests (`docs/modules/parents/README.md` on `feature/parents`, "Dependencies"). Until then the mark is not offered to a real school.
 - Linking in part 2 follows PAR-BR-43: an empty second place goes only to the new guardian, and nobody else's access changes, except with "Make this parent the primary contact" (STU-BR-27). `linkGuardian` in the reference protocol shows it (STU-TC-150 to 152). The contract of part 1 does not change.
+- The contract of part 2 must give `losesAppAccess` (`{ parentId, fullName }` or `null`) for "Make primary contact" on the profile and for linking with "Make this parent the primary contact", so that the screen names who loses app access before saving, and must refuse an old `guardiansVersion` (STU-BR-94, developer, 2026-12-04). Take name and shape from the parents contract once it is on `feature/parents`. The text on screen is new and is approved with the contract of part 2.
 - Inside a part: contract and shared pieces first, one at a time; then independent tickets in parallel.
 - The developer is asked to approve each part's contract with its texts, and to try each finished part. In between only if a rule or table must change, or something is blocked.
 - Nothing is merged into `testing` until the developer asks. Part 1 alone is not for a real school ("Go-live conditions" in [PROJECT.md](../../PROJECT.md)).
@@ -24,9 +25,9 @@ Part 1. Part 2 gets its tickets after its own contract.
 | ID | Title | Blocked by | Status |
 | -- | ----- | ---------- | ------ |
 | [STU-001](tickets/STU-001-app-shell-sidebar-user-menu.md) | Show the sidebar, top bar and user menu on signed-in pages | – | done (2026-12-04) |
-| [STU-002](tickets/STU-002-shared-form-components.md) | Build the shared form components | STU-001 | ready-for-agent |
-| [STU-003](tickets/STU-003-shared-page-components.md) | Build the shared page, table and dialog components | STU-002 | ready-for-agent |
-| [STU-004](tickets/STU-004-students-api-foundation.md) | Prepare the students API: locks, dates, files and routes | STU-001 | ready-for-agent |
+| [STU-002](tickets/STU-002-shared-form-components.md) | Build the shared form components | STU-001 | code written, not fully tested (2026-12-04) |
+| [STU-003](tickets/STU-003-shared-page-components.md) | Build the shared page, table and dialog components | STU-002 | in progress |
+| [STU-004](tickets/STU-004-students-api-foundation.md) | Prepare the students API: locks, dates, files and routes | STU-001 | in progress |
 | [STU-005](tickets/STU-005-student-list-search-export.md) | List, search, filter and export students | STU-003, STU-004 | ready-for-agent |
 | [STU-006](tickets/STU-006-register-student-api.md) | Register a student through the API | STU-004 | ready-for-agent |
 | [STU-007](tickets/STU-007-student-documents-api.md) | Upload and manage student documents through the API | STU-004 | ready-for-agent |
@@ -45,7 +46,7 @@ Part 1. Part 2 gets its tickets after its own contract.
 | Step | Tickets | At the same time |
 | ---- | ------- | ---------------- |
 | 1 | STU-001, then push ("layout pushed") | no |
-| 2 | STU-002, 003, 004 | no: shared pieces, one at a time |
+| 2 | STU-002, then 003; STU-004 next to them | yes: 004 is backend only, in its own worktree (developer, 2026-12-04: work faster) |
 | 3 | STU-005, 006, 007, 008 | yes, all four |
 | 4 | STU-009, 010, 014 | yes, all three, each as soon as its blockers are merged |
 | 5 | STU-011, 013 | yes, both, and next to STU-009 and 014 |

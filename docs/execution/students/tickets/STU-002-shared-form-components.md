@@ -1,6 +1,6 @@
 # STU-002: Build the shared form components
 
-- **Status:** ready-for-agent
+- **Status:** code written, not fully tested (2026-12-04)
 - **Module:** students
 - **Blocked by:** STU-001
 - **Cites:** docs/modules/students/figma.md §Shared components; STU-Q-007
@@ -28,4 +28,4 @@ The form parts that the registration, the list and the parents screens need exis
 
 ## Verification
 
-Filled when done.
+Not done yet. Pushed without a full check on the developer’s request (2026-12-04). On 2026-12-04 the component tests passed (247, two lookups corrected), then six review findings were fixed and tests added that have not been run. Open: those tests, the comparison with Figma in a browser, the login page with the new spinner, TEST-CASES.md and `npm run check`.

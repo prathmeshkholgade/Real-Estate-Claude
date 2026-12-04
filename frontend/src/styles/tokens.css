@@ -105,4 +105,9 @@
 
   --font-caption-size: 12px;
   --font-caption-line-height: 16px;
+
+  /* STU-002 (shared form components): variables read from the Figma nodes of Button / Destructive and Progress / Bar */
+  --color-danger-hover: #b91c1c;
+  --color-danger-pressed: #991b1b;
+  --color-status-success: #16a34a;
 }

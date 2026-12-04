@@ -1,0 +1,172 @@
+/* Figma "Radio" (215:350): 20 px circle, label at its right, 12 px above and below (48 px row). */
+.group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  display: block;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  font-size: var(--font-label-m-size);
+  line-height: var(--font-label-m-line-height);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+
+.group:disabled .legend {
+  color: var(--color-text-disabled);
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-6);
+}
+
+.column {
+  flex-direction: column;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) 0;
+  font-size: var(--font-body-m-size);
+  line-height: var(--font-body-m-line-height);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The native radio, drawn as the Figma circle: 1 px grey border, 2 px blue border and an 8 px dot when chosen. */
+.control {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  margin: 0;
+  appearance: none;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  border: var(--border-width-default) solid var(--color-border-control);
+  cursor: pointer;
+}
+
+.control::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin: calc(var(--space-2) / -2) 0 0 calc(var(--space-2) / -2);
+  border-radius: var(--radius-full);
+  background: var(--color-brand-default);
+  transform: scale(0);
+}
+
+.control:checked {
+  border-width: var(--border-width-strong);
+  border-color: var(--color-brand-default);
+}
+
+.control:checked::before {
+  transform: scale(1);
+}
+
+.option:hover .control:not(:disabled) {
+  border-color: var(--color-text-secondary);
+}
+
+.option:hover .control:checked:not(:disabled) {
+  border-color: var(--color-brand-hover);
+}
+
+.option:active .control:not(:checked, :disabled) {
+  background: var(--color-brand-subtle);
+  border-color: var(--color-brand-default);
+}
+
+.option:active .control:checked:not(:disabled) {
+  border-color: var(--color-brand-pressed);
+}
+
+.option:active .control:checked:not(:disabled)::before {
+  background: var(--color-brand-pressed);
+}
+
+.control:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus-ring);
+  outline-offset: var(--border-width-strong);
+}
+
+.control.controlError,
+.option:hover .control.controlError:not(:disabled) {
+  border-width: var(--border-width-strong);
+  border-color: var(--color-status-error);
+}
+
+.controlError.control::before {
+  background: var(--color-status-error);
+}
+
+.optionDisabled,
+.group:disabled .option {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+.control:disabled,
+.control.controlError:disabled {
+  background: var(--color-bg-subtle);
+  border-color: var(--color-border-default);
+  cursor: default;
+}
+
+.control:checked:disabled {
+  border-width: var(--border-width-strong);
+}
+
+.control:checked:disabled::before {
+  background: var(--color-text-disabled);
+}
+
+.group:disabled .control {
+  cursor: default;
+}
+
+/* The message sits under the group (Figma "Error message"). */
+.error {
+  margin-top: var(--space-1);
+}
+
+/* Windows high contrast replaces background colours, except system colours: the dot of a chosen
+   radio button and the grey of a disabled one would disappear without these. */
+@media (forced-colors: active) {
+  .control::before {
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+
+  .control:checked {
+    border-color: Highlight;
+  }
+
+  .control:disabled,
+  .control:disabled:checked {
+    border-color: GrayText;
+  }
+
+  .control:disabled::before {
+    background-color: GrayText;
+  }
+}

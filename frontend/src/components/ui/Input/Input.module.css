@@ -27,6 +27,15 @@
   border-radius: var(--radius-md);
 }
 
+/* Size M (Figma "Size=M"): 40 px; L is the 48 px of .field. */
+.fieldM {
+  height: var(--space-10);
+}
+
+.fieldAuto {
+  height: auto;
+}
+
 .field:hover {
   border-color: var(--color-text-secondary);
 }
@@ -130,6 +139,11 @@
 
 .helper {
   color: var(--color-text-secondary);
+}
+
+/* Figma draws the helper text of a disabled field (Input / Text too) in text-disabled. */
+.helperDisabled {
+  color: var(--color-text-disabled);
 }
 
 .error {

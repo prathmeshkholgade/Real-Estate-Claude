@@ -1,0 +1,133 @@
+/* Figma "Input / Select" (214:329) and "Dropdown menu" (213:78). The field box is Input.module.css. */
+.input {
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.input:disabled {
+  cursor: default;
+}
+
+/* The arrow (Figma "Trailing icon", 20 px) takes the grey of the placeholder, the disabled grey when disabled. */
+.chevron {
+  color: var(--color-text-secondary);
+  pointer-events: none;
+}
+
+.input:disabled ~ .chevron {
+  color: var(--color-text-disabled);
+}
+
+/* Clear: the 20 px "x" of the Search field, with a 32 px tap area so the neighbour is not hit by mistake. */
+.clear {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.clear::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--icon-md) - var(--space-8)) / 2);
+}
+
+.clear:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus-ring);
+  outline-offset: var(--border-width-strong);
+}
+
+/* The list: 4 px inside the border, options 48 px, at most 320 px tall, then it scrolls. */
+.list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 320px;
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  overflow-y: auto;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-12);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-body-m-size);
+  line-height: var(--font-body-m-line-height);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.optionActive {
+  background: var(--color-bg-subtle);
+}
+
+/* Selected: dark text on the brand tint plus a check, not colour alone (Figma "Dropdown option"). */
+.optionSelected,
+.optionSelected.optionActive {
+  background: var(--color-brand-subtle);
+}
+
+.optionDisabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+.optionText {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The reason a disabled option cannot be chosen, after its label. */
+.reason {
+  margin-left: var(--space-2);
+}
+
+.check {
+  color: var(--color-brand-default);
+}
+
+.empty {
+  padding: var(--space-3);
+  font-size: var(--font-body-m-size);
+  line-height: var(--font-body-m-line-height);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* Windows high contrast replaces background colours, except system colours: the active option
+   would not show without these. The chosen one keeps its check mark. */
+@media (forced-colors: active) {
+  .optionActive,
+  .optionSelected.optionActive {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  .optionActive .check {
+    background-color: HighlightText;
+  }
+
+  .optionDisabled {
+    color: GrayText;
+  }
+
+  .optionDisabled.optionActive {
+    color: HighlightText;
+  }
+}
