@@ -147,6 +147,19 @@ const CHECKS = {
     chk_parents_email_ascii: values(parent, 'email', ['josé@x.example'], ['jose@x.example']),
     chk_parents_occupation: values(parent, 'occupation', EMPTY_TEXTS, FILLED_TEXTS),
     chk_parents_address: values(parent, 'address', EMPTY_TEXTS, FILLED_TEXTS),
+    // Parents module: more cases in parents.schema.test.js.
+    chk_parents_alternate_number_format: values(
+      parent,
+      'alternate_number',
+      ['+910226123456'],
+      ['+912226123456', null],
+    ),
+    chk_parents_alternate_number_differs: values(
+      (row) => parent({ mobile: '+919800000991', ...row }),
+      'alternate_number',
+      ['+919800000991'],
+      ['+919800000992'],
+    ),
   },
   students: {
     chk_students_full_name: values(student, 'full_name', BAD_NAMES, GOOD_NAMES),
@@ -176,6 +189,13 @@ const CHECKS = {
   },
   student_guardians: {
     chk_student_guardians_app_access_slot: values(guardian, 'app_access_slot', [0, 3], [2, null]),
+    // Parents module: more cases in parents.schema.test.js.
+    chk_student_guardians_no_app_access: values(
+      (row) => guardian({ no_app_access: 1, ...row }),
+      'app_access_slot',
+      [2],
+      [null],
+    ),
   },
   student_enrolments: {
     chk_student_enrolments_roll_number: {
@@ -881,6 +901,11 @@ const FOREIGN_KEYS = {
 // "Who did it" keys. A missing account is refused by the same-school trigger, which answers first;
 // the key itself is proved by SET NULL. [table, insert(userId) -> id]
 const WHO = {
+  fk_parents_last_changed_by: [
+    'parents',
+    'last_changed_by_user_id',
+    (u) => parent({ last_changed_by_user_id: u }),
+  ],
   fk_students_last_changed_by: [
     'students',
     'last_changed_by_user_id',
@@ -942,6 +967,7 @@ const whoTrigger = (column, insert, table) => ({
     accept: [async () => set(table, await insert(), { [column]: await sameUser() })],
   },
 });
+const parentWho = whoTrigger('last_changed_by_user_id', (row) => parent(row), 'parents');
 const studentWho = whoTrigger('last_changed_by_user_id', (row) => student(row), 'students');
 const guardianWho = whoTrigger(
   'last_changed_by_user_id',
@@ -1011,6 +1037,8 @@ const TRIGGERS = {
         () => set('parents', x.parentId, { mobile: '+919800000993' }),
       ],
     },
+    trg_parents_changed_by_insert: parentWho.insert,
+    trg_parents_changed_by_update: parentWho.update,
   },
   students: {
     trg_students_identity_immutable: {
@@ -1381,7 +1409,7 @@ describe('students schema: foreign keys', () => {
       expect(after).toEqual({ ...before, [column]: null });
       await q('ROLLBACK TO SAVEPOINT one_case');
     }
-    expect(found).toHaveLength(9);
+    expect(found).toHaveLength(10);
     expect(found.every(([, wasSet]) => wasSet)).toBe(true);
   });
 

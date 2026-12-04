@@ -6,12 +6,13 @@ Last updated: 2026-12-04
 
 - The folder is set up: branch `feature/parents`, ports, databases, `backend/.env` and `.env.worktree`.
 - Stage 1 (align): the spec is written from the developer's answers of 2026-12-04 (two rounds) and was approved the same day, with the record of unlinking (PAR-Q-002), the assumptions and the texts.
-- Stage 2 (pages) is in progress.
+- Stage 2 (pages): `docs/modules/parents/figma.md`, approved on 2026-12-04.
+- Stage 3 (database): the design was approved on 2026-12-04. The migration `20261204160000-extend-parents.cjs`, the models, the lock protocol (`backend/src/test/parentsProtocol.js`) and 35 test cases are written, and the one `/db-design-review` is done. **Waiting for the developer's approval.**
 - The students contract is pushed: commit `5d80fd8` on `origin/feature/students`. Stage 4 may start after the developer approves stage 3. That commit is merged here first.
 
 ## Next actions
 
-- Stage 2: the page registry `docs/modules/parents/figma.md`, for approval. Then stage 3 (database).
+- After the approval of stage 3: merge `origin/feature/students`, then stage 4 (shared schemas, messages and API contract).
 
 ## How this branch works (developer, 2026-12-04)
 
@@ -24,4 +25,4 @@ Last updated: 2026-12-04
 
 ## Blockers
 
-- None.
+- None for stage 4. PAR-Q-003 must be answered before linking is built (students part 2).

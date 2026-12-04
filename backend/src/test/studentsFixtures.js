@@ -110,6 +110,15 @@ export function makeFixtures(run) {
         relationship: 'mother',
         ...row,
       }),
+    unlinking: (school, studentId, parentId, row = {}) =>
+      insert('guardian_unlinkings', {
+        school_id: school.id,
+        student_id: studentId,
+        parent_id: parentId,
+        relationship: 'mother',
+        had_no_app_access: 0,
+        ...row,
+      }),
     enrolment: (school, studentId, sectionId, row = {}) =>
       insert('student_enrolments', {
         school_id: school.id,

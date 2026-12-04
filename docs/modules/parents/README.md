@@ -1,6 +1,6 @@
 # parents: parents and guardians
 
-> **Status: stage 1 (spec) approved by the developer on 2026-12-04.**
+> **Status: stage 1 (spec) and stage 2 ([pages](figma.md)) approved by the developer on 2026-12-04. Stage 3: [database](db.md).**
 
 Prefix `PAR`. Branch `feature/parents`. Board: [docs/execution/parents/](../../execution/parents/README.md).
 
@@ -164,8 +164,9 @@ Approved by the developer on 2026-12-04. They move to `shared/src/messages/` in 
 
 | Case | Text |
 | ---- | ---- |
-| Name missing | "Enter the parent’s full name" |
-| Mobile wrong | "Enter a 10-digit mobile number" |
+| Name missing (shared text of the students module) | "Enter the parent’s full name, as on their ID proof" |
+| Mobile without 10 digits | "Enter a 10-digit mobile number" |
+| Mobile with a wrong first digit (shared text of the students module) | "A mobile number starts with 6, 7, 8 or 9" |
 | Mobile in use (shorter than the text of STU-Q-005, because no student is being linked here) | "Already used by parent Ananya Rao" |
 | Alternate number wrong | "Enter a 10-digit phone number, with the area code for a landline" |
 | Alternate number same as the mobile | "Enter a number that is different from the mobile number" |

@@ -157,6 +157,13 @@ const LINKS = {
 
 // name: [table, column, insert(s, row), trigger on insert, trigger on update, columns it needs]
 const WHO = {
+  fk_parents_last_changed_by: [
+    'parents',
+    'last_changed_by_user_id',
+    (s, row) => f.parent(s.school, row),
+    'trg_parents_changed_by_insert',
+    'trg_parents_changed_by_update',
+  ],
   fk_students_last_changed_by: [
     'students',
     'last_changed_by_user_id',

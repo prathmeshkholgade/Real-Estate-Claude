@@ -90,3 +90,17 @@ Use one entry per meaningful decision that changes more than one module. Decisio
   - Migrations use a small helper, `backend/src/migrations/lib/schemaKit.cjs`, which undoes a step that fails. Like a migration that has run, it is never edited.
 - Alternatives considered: a status column changed by a job (wrong until the job runs, and wrong in other time zones); counting seats in the service only (a forgotten lock overfills a section); triggers for every link to auth's tables (about 10 more, and more in each later module); `MAX(number) + 1` (two people get the same number); comparing `updated_at` instead of a version (two saves in one second look the same); a general audit log (more than the developer asked for).
 - Consequences/trade-offs: Lists join placements and transfers instead of reading a column; with 5,000 students a page takes about 50 ms on a developer laptop. 29 more triggers need the privileges described in `docs/ARCHITECTURE.md`. A super admin account cannot be recorded as "who did it" in a school. Who undid or replaced a waiting class change is not recorded, because that row is deleted. A verification cannot be withdrawn; the document is replaced instead. Whoever gives a guardian app access, and whoever clears a mobile (the Parents module), must lock the parent's row first: the triggers alone miss each other.
+
+## DEC-008: "No app access" is a mark on the guardian link, and unlinking is recorded
+
+- Status: Accepted (developer, 2026-12-04)
+- Date: 2026-12-04
+- Context: Staff can take app access away from a guardian, sometimes because of a family dispute. App access is also given automatically (registration, linking, unlinking), so without a memory of the removal the guardian could get it back unnoticed. Details are in `docs/modules/parents/db.md`.
+- Decision:
+  - **A mark per guardian and child** (`student_guardians.no_app_access`), separate from the slots of DEC-007. A CHECK refuses a marked guardian in either slot, so also as primary contact.
+  - **Marked for any child of the school means never automatically.** MySQL cannot tell automatic access from access given by hand, so one function decides it for registration, linking and unlinking.
+  - **Whoever sets or removes a mark locks the parent, not only the student.** Automatic access reads the marks of the parent's other children, whose links belong to other students, so it reads them only under the parent's lock.
+  - **Unlinking is recorded** in `guardian_unlinkings`, which never changes, because the link itself is deleted.
+  - **A parent has its own version**, separate from `students.guardians_version`: correcting a phone number and changing a link do not refuse each other.
+- Alternatives considered: the mark on the parent, for all children (too strict: staff decide per child); a third slot value (a slot is unique per student, and several guardians can be marked); keeping unlinked rows in `student_guardians` with a date (every query and the unique index would have to skip them).
+- Consequences/trade-offs: A parent marked for one child still gets access to another child as primary contact, and the person who registers that child does not see the mark (accepted as a known risk, parents spec). Only the last change of a mark is recorded.

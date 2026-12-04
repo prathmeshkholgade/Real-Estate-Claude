@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import { defineAcademicSession } from './academicSession.model.js';
 import { defineAuthEvent } from './authEvent.model.js';
 import { defineGrade } from './grade.model.js';
+import { defineGuardianUnlinking } from './guardianUnlinking.model.js';
 import { defineLoginChallenge } from './loginChallenge.model.js';
 import { defineParent } from './parent.model.js';
 import { definePasswordResetToken } from './passwordResetToken.model.js';
@@ -66,6 +67,8 @@ export const models = {
   StudentImport: defineStudentImport(sequelize),
   StudentImportError: defineStudentImportError(sequelize),
   SchoolCounter: defineSchoolCounter(sequelize),
+  // parents module (docs/modules/parents/db.md)
+  GuardianUnlinking: defineGuardianUnlinking(sequelize),
 };
 
 for (const model of Object.values(models)) {

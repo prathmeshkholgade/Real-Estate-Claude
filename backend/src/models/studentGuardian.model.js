@@ -6,7 +6,7 @@ import { RELATIONSHIPS } from '@real-estate/shared';
 export const PRIMARY_CONTACT_SLOT = 1;
 export const SECOND_APP_ACCESS_SLOT = 2;
 
-// Table: student_guardians (migration 20261203160200).
+// Table: student_guardians (migrations 20261203160200 and 20261204160000).
 export const defineStudentGuardian = (sequelize) => {
   const StudentGuardian = sequelize.define(
     'StudentGuardian',
@@ -29,6 +29,10 @@ export const defineStudentGuardian = (sequelize) => {
           return this.getDataValue('appAccessSlot') != null;
         },
       },
+      // The mark "No app access" (PAR-BR-33 to 41). Excluded from every query unless the "withMark" scope
+      // is used, because only people with parents.edit may see it (PAR-BR-40).
+      noAppAccess: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      mayPickUp: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       lastChangedAt: {
         type: DataTypes.DATE,
         allowNull: false,
@@ -36,7 +40,12 @@ export const defineStudentGuardian = (sequelize) => {
       },
       lastChangedByUserId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
     },
-    { tableName: 'student_guardians', underscored: true },
+    {
+      tableName: 'student_guardians',
+      underscored: true,
+      defaultScope: { attributes: { exclude: ['noAppAccess'] } },
+      scopes: { withMark: {} }, // every column, like User's "withPassword"
+    },
   );
 
   StudentGuardian.associate = (models) => {

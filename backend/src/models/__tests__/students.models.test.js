@@ -117,7 +117,7 @@ describe('students models = database', () => {
       }
     }
     expect(inModels).toEqual(inDb);
-    expect(Object.keys(inDb)).toHaveLength(12);
+    expect(Object.keys(inDb)).toHaveLength(16);
   });
 
   it('STU-TC-084 every shared limit equals the column length or the CHECK of the database', async () => {
@@ -191,7 +191,7 @@ describe('students models = database', () => {
       options,
     );
     const parent = await models.Parent.create(
-      { ...ids, fullName: 'Meera Rao', mobile: '+919800000001' },
+      { ...ids, fullName: 'Meera Rao', mobile: '+919800000001', lastChangedByUserId: by },
       options,
     );
     const student = await models.Student.create(

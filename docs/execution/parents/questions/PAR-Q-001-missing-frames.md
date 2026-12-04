@@ -16,7 +16,7 @@
 | AD-PAR-03 | "No children linked", a child who left, and "Last updated … by …" | PAR-BR-21, 24 |
 | AD-PAR-02 | The alternate number; the form without "Children" for an admissions officer | PAR-BR-12, 13 |
 | AD-PAR-04 | The refusals for the only guardian and for a primary contact, and the warning about the mark | PAR-BR-23, 39 |
-| AD-PAR-01 | The open filter menus, and the list as a teacher sees it | PAR-BR-03, 08 |
+| AD-PAR-01 | The open filter and row menus, the list as a teacher sees it, and "No parents yet" for someone who may not add a parent | PAR-BR-03, 08, 10 |
 
 ## Options
 

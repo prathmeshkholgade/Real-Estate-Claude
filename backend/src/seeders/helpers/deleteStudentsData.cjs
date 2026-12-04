@@ -25,6 +25,7 @@ async function deleteStudentsData(run, schoolIds) {
     [schoolIds, schoolIds],
   );
   for (const table of [
+    'guardian_unlinkings', // parents module
     'student_imports', // student_import_errors go with them (CASCADE)
     'student_documents',
     'student_drafts', // student_draft_guardians go with them (CASCADE)

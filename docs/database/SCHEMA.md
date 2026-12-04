@@ -6,6 +6,7 @@ Maintained by `/db-design`. Table details live in each `docs/modules/<module>/db
 >
 > - **auth:** 12 tables (2026-11-30, migration `20261130120000-create-auth-schema.cjs`, DEC-004), in [`docs/modules/auth/db.md`](../modules/auth/db.md).
 > - **students:** 13 tables (2026-12-03, migrations `20261203160000` to `20261203160600`, DEC-006 and DEC-007), in [`docs/modules/students/db.md`](../modules/students/db.md). They include grades, sections, parents and guardian links, which the Classes & sections and Parents modules extend later with new migrations.
+> - **parents:** 1 new table and 6 new columns (2026-12-04, migration `20261204160000-extend-parents.cjs`, DEC-008), in [`docs/modules/parents/db.md`](../modules/parents/db.md).
 
 ## ERD
 
@@ -54,6 +55,10 @@ erDiagram
   sections |o--o{ student_drafts : "planned in"
   academic_sessions ||--o{ student_imports : "imported into"
   student_imports ||--o{ student_import_errors : "lists"
+
+  %% ---------- parents (implemented) ----------
+  students ||--o{ guardian_unlinkings : "lost a guardian in"
+  parents ||--o{ guardian_unlinkings : "was unlinked in"
 
   schools {
     int id PK
@@ -152,6 +157,8 @@ erDiagram
     varchar email
     varchar occupation
     varchar address
+    varchar alternate_number "only for contact"
+    int version
   }
   students {
     int id PK
@@ -271,20 +278,30 @@ erDiagram
     smallint year PK
     smallint last_number
   }
+  guardian_unlinkings {
+    int id PK
+    int school_id FK
+    int student_id FK
+    int parent_id FK
+    enum relationship
+    bool had_no_app_access
+    datetime unlinked_at
+  }
 ```
 
 Notes:
 
 - **Auth integrity in the database (DEC-004):** per-school unique keys through `users.school_key`; 9 triggers keep every tenant row in its school (accounts and academic sessions never move, sessions, tokens, attempts and links never change account, invitations and security events never cross schools, the security log is append-only); composite FKs on `user_roles` keep school and platform roles apart; one pending two-step attempt and one live emailed link per account through unique `pending_user_id` columns.
 - **School isolation for other modules (DEC-007):** `users` and `academic_sessions` have a unique index on `(school_id, id)` (`uq_users_school_id_id`, `uq_academic_sessions_school_id_id`, migration `20261203160000`). A table that points to them with `(school_id, <column>)` cannot point to another school. Every parent table of the students module has the same kind of index.
-- **"Who did it" links**, each `ON DELETE SET NULL` with a same-school trigger: `students`, `student_guardians` and `student_drafts` (`last_changed_by_user_id`), `student_enrolments` (`placed_by_user_id`), `student_transfers` (`confirmed_by_user_id`, `cancelled_by_user_id`), `student_documents` (`uploaded_by_user_id`, `verified_by_user_id`), `student_imports` (`created_by_user_id`).
+- **"Who did it" links**, each `ON DELETE SET NULL` with a same-school trigger: `students`, `student_guardians` and `student_drafts` (`last_changed_by_user_id`), `student_enrolments` (`placed_by_user_id`), `student_transfers` (`confirmed_by_user_id`, `cancelled_by_user_id`), `student_documents` (`uploaded_by_user_id`, `verified_by_user_id`), `student_imports` (`created_by_user_id`); from the parents module: `parents` (`last_changed_by_user_id`), `guardian_unlinkings` (`unlinked_by_user_id`).
 - **No status column on students:** upcoming, active, transfer pending and left are read from the placement and transfer dates. A draft is a row in `student_drafts`, not a student.
-- **Triggers:** 9 of auth and 29 of students. The privileges they need are in `docs/ARCHITECTURE.md`.
+- **"No app access" (DEC-008):** a mark on `student_guardians` for one guardian and one child. A CHECK keeps a marked guardian out of both slots.
+- **Triggers:** 9 of auth, 29 of students and 4 of parents. The privileges they need are in `docs/ARCHITECTURE.md`.
 
 Still to come, not in the database:
 
 - **Parent app and student accounts (DEC-003):** `students.user_id` and `parents.user_id`, optional and unique, `ON DELETE SET NULL`.
-- **Parents module:** alternate number, app language, preferred contact, ID proof, invite status and last seen on `parents`; pick-up permission on `student_guardians`.
+- **Parents module, later:** app language, preferred contact, ID proof, invite status and last seen on `parents`.
 - **Classes & sections module:** its screens, and any columns they need, on `grades` and `sections`.
 - **Promotion and "held back":** new rows in `student_enrolments`. A fee hold that blocks promotion comes from the future Fees module.
 - **Transport** (school bus or own transport, route, pickup stop) belongs to the Transportation module.
@@ -308,9 +325,9 @@ Still to come, not in the database:
 | auth_events           | auth               | implemented | Security event log, kept 1 year |
 | grades                | students           | implemented | Year levels a school runs, Nursery to Grade 12 |
 | sections              | students           | implemented | Sections of a grade in one academic session: capacity (1 to 60), class teacher |
-| parents               | students           | implemented | Parents and guardians of a school; mobile unique per school |
+| parents               | students           | implemented | Parents and guardians of a school; mobile unique per school. The parents module added the alternate number, the version and who changed it last |
 | students              | students           | implemented | Registered children: details, admission number, versions for saving at the same time |
-| student_guardians     | students           | implemented | Student–parent link: relationship, primary contact, app access (at most 2) |
+| student_guardians     | students           | implemented | Student–parent link: relationship, primary contact, app access (at most 2). The parents module added the mark "No app access" and the pick-up permission |
 | student_enrolments    | students           | implemented | Placements: section, roll number, dates, seat held or released |
 | student_transfers     | students           | implemented | Transfers out with the TC number; cancelled ones stay |
 | student_drafts        | students           | implemented | Unfinished registrations, deleted after 90 days without a change |
@@ -319,3 +336,4 @@ Still to come, not in the database:
 | student_imports       | students           | implemented | CSV imports: file, progress, result; kept 30 days |
 | student_import_errors | students           | implemented | Rows of an import that were not imported, and why |
 | school_counters       | students           | implemented | Last admission number and TC number given, per school and year |
+| guardian_unlinkings   | parents            | implemented | Who unlinked a guardian, when, and what the link was; never changed |
