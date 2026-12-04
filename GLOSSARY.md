@@ -82,6 +82,18 @@ _Avoid_: registration date, joining date
 A guardian's right to use the parent app for one student. At most two guardians of a student have it, and the primary contact is always one of them.
 _Avoid_: app account, login
 
+**No app access**:
+A mark that staff put on a guardian for one student, so that this guardian gets no app access for that student and cannot become the primary contact. While a parent has the mark for any student, the system never gives them app access by itself.
+_Avoid_: blocked, banned, disabled
+
+**Pick-up permission**:
+Whether a guardian may collect a student from school. It is set for each student.
+_Avoid_: gate pass, collection right
+
+**Alternate number**:
+A second phone number of a parent, mobile or landline, used only to contact them.
+_Avoid_: second mobile, home number
+
 **Class teacher**:
 The teacher responsible for one section.
 _Avoid_: homeroom teacher, form tutor
