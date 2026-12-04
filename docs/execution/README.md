@@ -26,6 +26,7 @@ docs/execution/
 | ------ | ------ | ------ | --------------------- |
 | auth | AUTH | `feature/auth` | `..\real-estate-claude-auth` |
 | students | STU | `feature/students` | `..\real-estate-claude-students` |
+| parents | PAR | `feature/parents` | `..\real-estate-claude-parents` |
 
 ## Working on modules in parallel
 
@@ -47,6 +48,7 @@ Give each folder the next free row. Dev ports go up by 100 (web) and 10 (API); E
 | 1st | 5173 / 5000 | 5174 / 5100 | `<project>`, `<project>_test` |
 | 2nd | 5273 / 5010 | 5274 / 5110 | `<project>_<module>`, `<project>_<module>_test` |
 | 3rd | 5373 / 5020 | 5374 / 5120 | `<project>_<module>`, `<project>_<module>_test` |
+| 4th | 5473 / 5030 | 5474 / 5130 | `<project>_<module>`, `<project>_<module>_test` |
 
 In use:
 
@@ -55,6 +57,7 @@ In use:
 | `real-estate-claude` (main checkout) | – | 5173 / 5000 | 5174 / 5100 | `real_estate_claude`, its `DB_NAME_TEST` (must end `_test`) |
 | `real-estate-claude-auth` | auth | 5273 / 5010 | 5274 / 5110 | `real_estate_claude_auth`, `real_estate_claude_auth_test` |
 | `real-estate-claude-students` | students | 5373 / 5020 | 5374 / 5120 | `real_estate_claude_students`, `real_estate_claude_students_test` |
+| `real-estate-claude-parents` | parents | 5473 / 5030 | 5474 / 5130 | `real_estate_claude_parents`, `real_estate_claude_parents_test` |
 
 - Each folder has its own `backend/.env` (`PORT`, `DB_NAME`, `DB_NAME_TEST`, `CORS_ORIGINS`) and a root `.env.worktree`. Both are git-ignored. The Vite config, the Playwright config and the backend test setup must read `.env.worktree` when it exists; without it the first row's defaults apply.
 - `.env.worktree` holds these names:

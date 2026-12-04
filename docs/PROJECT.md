@@ -33,7 +33,7 @@ Source: Figma file `xDYOVupqR2rj80pAQUKnfS`, page "04 - School Administration".
 | auth (authentication + authorization, schools and branding) | AUTH | "Log in flow" (306:23601), AD-LOG-01..02 | Done and merged into `testing` (2026-12-03); 4 screens wait for Figma |
 | students | STU | "Students" (306:23603), AD-STU-01..24 | In progress on `feature/students` (stage 1) |
 | classes & sections | – | "Classes & sections" (394:54237), AD-CLS-01..02 | **Next module after students.** A real school cannot go live without it: no other screen creates grades and sections, and students are registered into a section |
-| parents | PAR | "Parents" (306:23604), AD-PAR-01..05 | Planned (its tables are created by students, DEC-006) |
+| parents | PAR | "Parents" (306:23604), AD-PAR-01..05 | In progress on `feature/parents` (stage 1). Its tables are created by students (DEC-006) |
 
 Modules linked in Figma but not planned yet: Dashboard (AD-DSH-01), Attendance, Homework, Examinations, Results, Transportation, Fees, Documents, Communication, User management, Roles & permissions (screens), School settings, Profile & settings.
 

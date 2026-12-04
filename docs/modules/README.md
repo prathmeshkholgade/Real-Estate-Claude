@@ -13,4 +13,4 @@ Start a module with `/new-module <name>`.
 | auth | [auth/](auth/) | Done, waiting for the merge into `testing` | auth session | – | [figma.md](auth/figma.md) |
 | students | [students/](students/) | In progress (stage 3, database, finished) | students session | auth | [figma.md](students/figma.md) |
 | classes & sections | – | Next module after students; needed before a real school goes live | – | auth, students | Figma section "Classes & sections" (394:54237) |
-| parents | – | Planned | – | auth, students | Figma section "Parents" (306:23604) |
+| parents | – | In progress (stage 1, spec) | parents session | auth, students | Figma section "Parents" (306:23604) |
