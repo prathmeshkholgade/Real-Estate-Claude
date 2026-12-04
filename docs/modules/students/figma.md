@@ -22,10 +22,12 @@ This is the first module with signed-in pages, so it builds the shell that every
 
 | Part | Figma URL (with node-id) | Status | Notes |
 | ---- | ------------------------ | ------ | ----- |
-| Nav / Sidebar | https://www.figma.com/design/xDYOVupqR2rj80pAQUKnfS/?node-id=216-834 | todo | 240 wide, or 72 collapsed (laptops). Only modules that exist and that the person may open: today Students. School logo and name from branding; the signed-in person at the bottom. |
-| Nav / Top bar | https://www.figma.com/design/xDYOVupqR2rj80pAQUKnfS/?node-id=217-621 | todo | Breadcrumb and user menu. Global search and notifications are hidden (difference 37). |
-| Nav / User menu | https://www.figma.com/design/xDYOVupqR2rj80pAQUKnfS/?node-id=235-2031 | todo | Only the closed button is drawn. Its menu has only "Log out" for now (STU-Q-007). |
-| Nav / Drawer | https://www.figma.com/design/xDYOVupqR2rj80pAQUKnfS/?node-id=218-707 | todo | Replaces the sidebar on phones (library component). |
+| Nav / Sidebar | https://www.figma.com/design/xDYOVupqR2rj80pAQUKnfS/?node-id=216-834 | matches-figma | 240 wide, or 72 collapsed (laptops). Only modules that exist and that the person may open: today Students. School logo and name from branding; the signed-in person at the bottom. |
+| Nav / Top bar | https://www.figma.com/design/xDYOVupqR2rj80pAQUKnfS/?node-id=217-621 | matches-figma | Breadcrumb and user menu. Global search and notifications are hidden (difference 37). |
+| Nav / User menu | https://www.figma.com/design/xDYOVupqR2rj80pAQUKnfS/?node-id=235-2031 | matches-figma | Only the closed button is drawn. Its menu has only "Log out" for now (STU-Q-007). |
+| Nav / Drawer | https://www.figma.com/design/xDYOVupqR2rj80pAQUKnfS/?node-id=218-707 | matches-figma | Replaces the sidebar on phones (library component). |
+
+The top bar stays in view while scrolling, and below 768 px the drawer replaces the sidebar (STU-001; Figma does not say).
 
 Home (`/`) stays the page after sign-in until the Dashboard exists (AUTH-Q-003), inside the shell.
 

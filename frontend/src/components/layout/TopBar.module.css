@@ -1,0 +1,57 @@
+/* Figma "Nav / Top bar" (217:621): 64 px high, white, 1 px bottom border, 32 px side padding. */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--topbar-height);
+  padding: 0 var(--space-8);
+  border-bottom: var(--border-width-default) solid var(--color-border-default);
+  background: var(--color-surface-raised);
+  /* Sticky: on a phone it holds the only button for the navigation. Below the drawer (30). */
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+/* The user menu shrinks and cuts a long name; the breadcrumb keeps the rest of the width. */
+.user {
+  margin-left: auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 55%;
+}
+
+.menuButton {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-12);
+  height: var(--space-12);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+/* Ghost-Icon (212:464): hover bg-subtle, pressed brand-subtle. */
+.menuButton:hover {
+  background: var(--color-bg-subtle);
+}
+
+.menuButton:active {
+  background: var(--color-brand-subtle);
+}
+
+.menuButton:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .topbar {
+    padding: 0 var(--space-4);
+  }
+}

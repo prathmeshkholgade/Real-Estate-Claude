@@ -22,7 +22,7 @@ Part 1. Part 2 gets its tickets after its own contract.
 
 | ID | Title | Blocked by | Status |
 | -- | ----- | ---------- | ------ |
-| [STU-001](tickets/STU-001-app-shell-sidebar-user-menu.md) | Show the sidebar, top bar and user menu on signed-in pages | – | in-progress |
+| [STU-001](tickets/STU-001-app-shell-sidebar-user-menu.md) | Show the sidebar, top bar and user menu on signed-in pages | – | done (2026-12-04) |
 | [STU-002](tickets/STU-002-shared-form-components.md) | Build the shared form components | STU-001 | ready-for-agent |
 | [STU-003](tickets/STU-003-shared-page-components.md) | Build the shared page, table and dialog components | STU-002 | ready-for-agent |
 | [STU-004](tickets/STU-004-students-api-foundation.md) | Prepare the students API: locks, dates, files and routes | STU-001 | ready-for-agent |

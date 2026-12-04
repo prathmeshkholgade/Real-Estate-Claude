@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { test, expect } from '@playwright/test';
 import { authMessages, ERROR_CODES } from '@real-estate/shared';
 import { LoginPage } from '../../pages/auth/LoginPage.page.js';
+import { AppShellPage } from '../../pages/shell/AppShell.page.js';
 
 const require = createRequire(import.meta.url);
 const {
@@ -28,7 +29,9 @@ const isPath = (pathname) => (r) => new URL(r.url()).pathname === pathname;
 const refreshCookie = async (context) =>
   (await context.cookies()).find((c) => c.name === 'refresh_token');
 
-const logOutButton = (page) => page.getByRole('button', { name: authMessages.labels.logOut });
+// Log out is an item of the user menu (STU-001). The user menu button is the proof of being signed in.
+const userMenuButton = (page) => new AppShellPage(page).userMenuButton;
+const logOut = (page) => new AppShellPage(page).logOut();
 
 // Home is checked by its heading first, then by the document's own URL (window.location): in
 // parallel runs Playwright's recorded page URL once stayed at /login after the client-side
@@ -36,8 +39,8 @@ const logOutButton = (page) => page.getByRole('button', { name: authMessages.lab
 const expectHome = async (page, { signedIn }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Real Estate' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe('/');
-  if (signedIn) await expect(logOutButton(page)).toBeVisible();
-  else await expect(logOutButton(page)).toHaveCount(0);
+  if (signedIn) await expect(userMenuButton(page)).toBeVisible();
+  else await expect(userMenuButton(page)).toHaveCount(0);
 };
 
 // Signed out, the protected Home is never shown: the document ends on /login (AUTH-006).
@@ -45,7 +48,7 @@ const expectLoginAfterProtectedHome = async (page) => {
   await expect(new LoginPage(page).heading).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe('/login');
   await expect(page.getByRole('heading', { level: 1, name: 'Real Estate' })).toHaveCount(0);
-  await expect(logOutButton(page)).toHaveCount(0);
+  await expect(userMenuButton(page)).toHaveCount(0);
 };
 
 /** Logs in on /login with "Keep me logged in" and waits for Home. */
@@ -136,7 +139,7 @@ test.describe('AUTH-005 session restore, refresh and log out', () => {
     const cookieBefore = await refreshCookie(context);
 
     const response = page.waitForResponse(isPath(LOGOUT_PATH));
-    await logOutButton(page).click();
+    await logOut(page);
     const res = await response;
     expect(res.status()).toBe(204);
 
@@ -175,7 +178,7 @@ test.describe('AUTH-005 session restore, refresh and log out', () => {
 
     // The logout request fails (network): this tab still signs out, the flag stays.
     await page.route(`**${LOGOUT_PATH}`, (route) => route.abort('internetdisconnected'));
-    await logOutButton(page).click();
+    await logOut(page);
     await expect(page).toHaveURL((url) => url.pathname === '/login');
     await expect(
       new LoginPage(page).card.getByText(authMessages.success.loggedOut, { exact: true }),

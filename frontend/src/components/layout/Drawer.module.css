@@ -1,0 +1,152 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: var(--color-scrim);
+}
+
+/* Figma "Nav / Drawer" (218:707): 328 wide, 16 px padding and gaps, round on the right, lg
+   shadow. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: min(328px, 100%);
+  height: 100%;
+  padding: var(--space-4);
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-lg);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.close {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-12);
+  height: var(--space-12);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  cursor: pointer;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-default);
+}
+
+.personText {
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.personName,
+.personRole {
+  margin: 0;
+}
+
+.personName {
+  font-size: var(--font-label-m-size);
+  line-height: var(--font-label-m-line-height);
+  font-weight: var(--font-weight-medium);
+}
+
+.personRole {
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line-height);
+  color: var(--color-text-secondary);
+}
+
+.nav {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for the focus ring (2 px, 2 px outside the rows). */
+  padding: var(--space-1);
+  margin: calc(-1 * var(--space-1));
+}
+
+.items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Drawer item (218:706): 48 px, grey icon; active = brand tint, dark label, blue icon. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: var(--space-12);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--font-body-m-size);
+  line-height: var(--font-body-m-line-height);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.row > span:first-child {
+  color: var(--color-text-secondary);
+}
+
+.row:active {
+  background: var(--color-bg-subtle);
+}
+
+.row[aria-current='page'] {
+  background: var(--color-brand-subtle);
+}
+
+.row[aria-current='page'] > span:first-child {
+  color: var(--color-brand-default);
+}
+
+.row[aria-disabled='true'] {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+.close:hover {
+  background: var(--color-bg-subtle);
+}
+
+.close:active {
+  background: var(--color-brand-subtle);
+}
+
+/* The focus ring as Figma draws it (218:705): 2 px, 2 px outside. */
+.close:focus-visible,
+.row:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.divider {
+  width: 100%;
+  height: 0;
+  margin: 0;
+  border: 0;
+  border-top: var(--border-width-default) solid var(--color-border-default);
+}

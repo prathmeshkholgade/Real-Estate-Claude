@@ -142,6 +142,21 @@ Stage 3 (database) has no ticket: its rows prove the design in [`docs/modules/st
 | STU-TC-132 | stage 4 | Dates, labels and nationalities (STU-BR-56) | unit | Midnight in India; 29 February; every database value | The date of the school; every value has a label; 197 nationalities, Indian first, none twice | `shared/src/text/__tests__/students.test.js` | pass (2026-12-04) |
 | STU-TC-133 | stage 4 | A document file (STU-BR-50) | unit | Type, size at and over 5 MB, empty, long name, a PDF as photo | The exact message or accepted | `shared/src/text/__tests__/students.test.js` | pass (2026-12-04) |
 | STU-TC-134 | stage 4 | The two texts corrected at the approval | unit | Compare word for word | The approved words | `shared/src/text/__tests__/students.test.js` | pass (2026-12-04) |
+| STU-TC-135 | STU-001 | Which pages have the shell | component | Open Home, /login and /login/verify | Only Home has sidebar, top bar and main | `AppShell.test.jsx` | pass (2026-12-04) |
+| STU-TC-136 | STU-001 | Items of the sidebar | component | Test items with, without and with an unknown permission; nobody’s permission; an empty list; a page below an item | Only items whose permission the person has; the current one is marked; an empty sidebar still shows school and person | `AppShell.test.jsx` | pass (2026-12-04) |
+| STU-TC-137 | STU-001 | The real list of items | unit | Check every entry | Label, icon, path, known permission; no path twice | `navItems.test.js` | pass (2026-12-04) |
+| STU-TC-138 | STU-001 | Person, role and school | component | Principal; three roles; no school (super admin); no name | "Principal · Greenfield International School"; the first role in the order of `ROLE_CODES`; no crash | `AppShell.test.jsx` | pass (2026-12-04) |
+| STU-TC-139 | STU-001 | School logo and name | component | Branding with another short name, with a logo, and answering 404 | The branding is used; otherwise the school of the signed-in person | `AppShell.test.jsx` | pass (2026-12-04) |
+| STU-TC-140 | STU-001 | Width of the sidebar | component + e2e | 1440, 1366, 1280; collapse, expand, change the size, go to another page | 240 or 72 wide; starts collapsed on laptops; a choice is kept in memory only | `AppShell.test.jsx`, `e2e/tests/students/appShell.spec.js` | pass (2026-12-04) |
+| STU-TC-141 | STU-001 | User menu | component + e2e | Mouse, Enter, Space, arrows, Home, End, Escape, Tab, click outside | Only "Log out"; the focus returns to the button | `AppShell.test.jsx`, `e2e/tests/students/appShell.spec.js` | pass (2026-12-04) |
+| STU-TC-142 | STU-001 | Log out | component + e2e | From the menu and the drawer; the API answers 500; the request hangs and is pressed again | As before STU-001; one request; the menu can still be closed | `AppShell.test.jsx`, `Home.logout.test.jsx`, e2e auth specs | pass (2026-12-04) |
+| STU-TC-143 | STU-001 | Menu on a phone | component + e2e | Button, Close, Escape once and twice, backdrop, choosing an item, Back, Tab; turn the phone with the menu open | Closes and does not come back by itself; the focus stays inside, then returns; the page behind does not scroll | `AppShell.test.jsx`, `e2e/tests/students/appShell.spec.js` | pass (2026-12-04) |
+| STU-TC-144 | STU-001 | Skip to content; names for screen readers | component + e2e | First Tab, then Enter; read the names | First stop of the Tab key, the focus moves to the page; names from `layoutMessages` | `AppShell.test.jsx`, `e2e/tests/students/appShell.spec.js` | pass (2026-12-04) |
+| STU-TC-145 | STU-001 | Breadcrumb | component | A page sets it and is left; Home | Links and the current page; cleared; none on Home | `AppShell.test.jsx` | pass (2026-12-04) |
+| STU-TC-146 | STU-001 | A page with a permission inside the shell | component | With and without the permission | Opens; goes to Home | `AppShell.test.jsx` | pass (2026-12-04) |
+| STU-TC-147 | STU-001 | Scroll position | component | Open another page, then Back | The new page starts at the top | `AppShell.test.jsx` | pass (2026-12-04) |
+| STU-TC-148 | STU-001 | Look at four sizes | e2e | 1440x1000, 1366x768, 1280x720, 375x812 and the open phone menu; the colours of page and top bar | As the saved pictures; no sideways scrolling | `e2e/tests/students/appShell.spec.js` | pass (2026-12-04) |
+| STU-TC-149 | STU-001 | Long names | e2e | A person of 100 and a school of 150 characters at 1280, 800 and 375 | Cut with "…"; no sideways scrolling | `e2e/tests/students/appShell.spec.js` | pass (2026-12-04) |
 
 ## Validation parity
 
@@ -150,6 +165,7 @@ The shared schemas and messages are tested (STU-TC-124 to 134). The API and the 
 ## Not tested
 
 - **Services, API and screens:** they do not exist yet. The rules that only a service can enforce are marked "Service" in `docs/modules/students/db.md`.
+- **App shell (STU-001):** hover, pressed and focus colours, the scrollbar of a long sidebar, a long breadcrumb and the scroll position on tall pages were checked by eye in Chromium, not by a saved test, because no real page has them yet. Other browsers and a real screen reader were not used.
 - **MySQL 8.4:** only 8.0.45 was used.
 - **A database account with few privileges:** the migrations ran as the local test account only (see `docs/ARCHITECTURE.md`).
 - **The development database:** it was not migrated or seeded.

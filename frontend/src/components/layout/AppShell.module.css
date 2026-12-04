@@ -1,0 +1,66 @@
+/* Anchors and focus scroll below the sticky top bar. */
+:root:has(.shell) {
+  scroll-padding-top: var(--topbar-height);
+}
+
+/* Sidebar column 240 px (72 px collapsed), then the top bar and the page; one column on a phone. */
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.collapsed {
+  grid-template-columns: var(--sidebar-width-collapsed) minmax(0, 1fr);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--color-bg-default);
+}
+
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-8);
+  /* The skip link and anchors land below the sticky top bar, not under it. */
+  scroll-margin-top: var(--topbar-height);
+}
+
+.main:focus {
+  outline: none;
+}
+
+/* "Skip to content": the first stop of the Tab key, visible only while it has the focus. */
+.skip {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 40;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+  outline: var(--border-width-strong) solid var(--color-focus-ring);
+}
+
+@media (max-width: 767px) {
+  .shell,
+  .collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .main {
+    padding: var(--space-4);
+  }
+}

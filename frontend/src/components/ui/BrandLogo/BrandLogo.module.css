@@ -40,3 +40,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* Figma theme "On light" (216:259): dark wordmark on the white drawer. */
+.onLight {
+  color: var(--color-text-primary);
+}

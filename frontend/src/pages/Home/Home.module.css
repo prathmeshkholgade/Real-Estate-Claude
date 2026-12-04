@@ -1,7 +1,5 @@
 .page {
   max-width: 64rem;
-  margin: 0 auto;
-  padding: var(--space-8) var(--space-4);
 }
 
 .title {
@@ -14,8 +12,4 @@
 .text {
   color: var(--color-text-secondary);
   margin: 0;
-}
-
-.logOut {
-  margin-top: var(--space-6);
 }

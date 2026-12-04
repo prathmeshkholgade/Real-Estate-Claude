@@ -1,0 +1,23 @@
+.avatar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-xl);
+  height: var(--icon-xl);
+  border-radius: var(--radius-full);
+  background: var(--color-brand-subtle);
+  color: var(--color-text-primary);
+  font-size: var(--font-label-s-size);
+  line-height: var(--font-label-s-line-height);
+  font-weight: var(--font-weight-medium);
+  overflow: hidden;
+}
+
+/* 40 px with 14 px initials, as the user card of the drawer (not a Figma Avatar size). */
+.drawer {
+  width: var(--space-10);
+  height: var(--space-10);
+  font-size: var(--font-label-m-size);
+  line-height: var(--font-label-m-line-height);
+}

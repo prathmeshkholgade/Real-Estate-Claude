@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import { test, expect } from '@playwright/test';
 import { authMessages, ERROR_CODES, formatMessage } from '@real-estate/shared';
 import { LoginPage } from '../../pages/auth/LoginPage.page.js';
+import { AppShellPage } from '../../pages/shell/AppShell.page.js';
 import { latestCode, TwoStepPage } from '../../pages/auth/TwoStepPage.page.js';
 import { resetLockState, restoreAccount } from '../../fixtures/accountLock.js';
 import { latestResetLink } from '../../fixtures/testHooks.js';
@@ -37,7 +38,9 @@ const REFRESH_PATH = '/api/auth/refresh';
 const LOGOUT_PATH = '/api/auth/logout';
 const isPath = (pathname) => (r) => new URL(r.url()).pathname === pathname;
 const homeHeading = (page) => page.getByRole('heading', { level: 1, name: 'Real Estate' });
-const logOutButton = (page) => page.getByRole('button', { name: authMessages.labels.logOut });
+// Log out is an item of the user menu (STU-001). The user menu button is the proof of being signed in.
+const userMenuButton = (page) => new AppShellPage(page).userMenuButton;
+const logOut = (page) => new AppShellPage(page).logOut();
 const refreshCookie = async (context) =>
   (await context.cookies()).find((c) => c.name === 'refresh_token');
 // A wrong 6-digit code: the right one with its last digit changed.
@@ -47,7 +50,7 @@ const otherCode = (code) => `${code.slice(0, 5)}${(Number(code[5]) + 1) % 10}`;
 const expectHome = async (page) => {
   await expect(homeHeading(page)).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe('/');
-  await expect(logOutButton(page)).toBeVisible();
+  await expect(userMenuButton(page)).toBeVisible();
 };
 
 const openLogin = async (page) => {
@@ -100,7 +103,7 @@ test.describe('AUTH-010 auth journeys in the browser', () => {
 
     // Log out: 204, /login with the logged-out notice, the cookie gone.
     const loggedOut = page.waitForResponse(isPath(LOGOUT_PATH));
-    await logOutButton(page).click();
+    await logOut(page);
     expect((await loggedOut).status()).toBe(204);
     await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe('/login');
     await expect(

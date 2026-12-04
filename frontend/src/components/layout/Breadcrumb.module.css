@@ -1,0 +1,84 @@
+/* Figma "Breadcrumb" (217:561): 24 px high, 8 px between link, separator and the next item. */
+.breadcrumb {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.list {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  min-width: 0;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-height: var(--icon-lg);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* One line: a long name is cut with an ellipsis, the whole text stays in the page. */
+.link,
+.current {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.separator {
+  flex: 0 0 auto;
+}
+
+/* Parent links keep their own width (up to half); the current page takes the rest. */
+.item:not(.last) {
+  flex: 0 1 auto;
+  max-width: 50%;
+}
+
+.last {
+  flex: 1 1 0;
+}
+
+@media (max-width: 767px) {
+  .hideOnPhone {
+    display: none;
+  }
+}
+
+.link,
+.current {
+  font-size: var(--font-label-m-size);
+  line-height: var(--font-label-m-line-height);
+  font-weight: var(--font-weight-medium);
+}
+
+.link {
+  color: var(--color-brand-default);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:active {
+  color: var(--color-brand-pressed);
+}
+
+.link:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.current {
+  color: var(--color-text-primary);
+}

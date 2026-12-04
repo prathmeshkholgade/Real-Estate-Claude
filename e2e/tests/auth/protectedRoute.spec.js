@@ -10,8 +10,8 @@
 /* global window */
 import { createRequire } from 'node:module';
 import { test, expect } from '@playwright/test';
-import { authMessages } from '@real-estate/shared';
 import { LoginPage } from '../../pages/auth/LoginPage.page.js';
+import { AppShellPage } from '../../pages/shell/AppShell.page.js';
 
 const require = createRequire(import.meta.url);
 const {
@@ -26,7 +26,8 @@ const {
 const REFRESH_PATH = '/api/auth/refresh';
 const isPath = (pathname) => (r) => new URL(r.url()).pathname === pathname;
 const homeHeading = (page) => page.getByRole('heading', { level: 1, name: 'Real Estate' });
-const logOutButton = (page) => page.getByRole('button', { name: authMessages.labels.logOut });
+// Log out is an item of the user menu (STU-001). The user menu button is the proof of being signed in.
+const userMenuButton = (page) => new AppShellPage(page).userMenuButton;
 
 // Every path the document showed, and how it got there ('load', 'pushState', 'replaceState'),
 // read in the browser. The router may replace the same path more than once (its own bookkeeping).
@@ -58,7 +59,7 @@ test.describe('Route protection (AUTH-006)', () => {
     await expect(login.heading).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe('/login');
     await expect(homeHeading(page)).toHaveCount(0);
-    await expect(logOutButton(page)).toHaveCount(0);
+    await expect(userMenuButton(page)).toHaveCount(0);
     // The redirect replaces "/" (no Home entry to go back to): no pushState, only "/" then /login.
     const seen = await seenPaths(page);
     expect(distinctPaths(seen)).toEqual(['/', '/login']);
@@ -85,7 +86,7 @@ test.describe('Route protection (AUTH-006)', () => {
     expect((await restore).status()).toBe(200);
 
     await expect(homeHeading(page)).toBeVisible();
-    await expect(logOutButton(page)).toBeVisible();
+    await expect(userMenuButton(page)).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe('/');
     expect(distinctPaths(await seenPaths(page))).toEqual(['/']);
   });
@@ -129,7 +130,7 @@ test.describe('Route protection (AUTH-006)', () => {
     await retried;
 
     await expect(homeHeading(page)).toBeVisible();
-    await expect(logOutButton(page)).toBeVisible();
+    await expect(userMenuButton(page)).toBeVisible();
     expect(failed).toBe(1);
     expect(distinctPaths(await seenPaths(page))).toEqual(['/']);
   });
@@ -163,7 +164,7 @@ test.describe('Route protection (AUTH-006)', () => {
     await page.reload();
     expect((await restore).status()).toBe(200);
     await expect(homeHeading(page)).toBeVisible();
-    await expect(logOutButton(page)).toBeVisible();
+    await expect(userMenuButton(page)).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe('/');
   });
 });

@@ -1,0 +1,125 @@
+.root {
+  position: relative;
+  min-width: 0;
+}
+
+/* Figma "Nav / User menu" (235:2031): 8 px / 4 px padding, 12 px gap, hover tint, pressed brand
+   tint. */
+.button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--color-bg-subtle);
+}
+
+.button[aria-expanded='true'] {
+  background: var(--color-brand-subtle);
+}
+
+.button:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chevron {
+  flex: 0 0 auto;
+}
+
+.name,
+.role {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: var(--font-label-m-size);
+  line-height: var(--font-label-m-line-height);
+  font-weight: var(--font-weight-medium);
+}
+
+.role {
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line-height);
+  color: var(--color-text-secondary);
+}
+
+/* On a tint the role text is primary: secondary is below 4.5:1 there (Figma note). */
+.button:hover .role,
+.button:focus-visible .role,
+.button[aria-expanded='true'] .role {
+  color: var(--color-text-primary);
+}
+
+/* Phone: the avatar and the chevron only; the name stays in the accessible name. */
+@media (max-width: 767px) {
+  .text {
+    display: none;
+  }
+}
+
+/* Figma "Dropdown menu" (213:78): 4 px padding, 1 px border, md shadow, 48 px options. */
+.menu {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: min(320px, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-1);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-md);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  height: var(--space-12);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--font-body-m-size);
+  line-height: var(--font-body-m-line-height);
+  text-align: left;
+  cursor: pointer;
+}
+
+.option:hover,
+.option:focus-visible {
+  background: var(--color-bg-subtle);
+}
+
+.option:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.option[aria-disabled='true'] {
+  color: var(--color-text-disabled);
+  cursor: default;
+}

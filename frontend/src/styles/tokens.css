@@ -10,6 +10,8 @@
   --color-brand-default: #2563eb;
   --color-brand-hover: #1d4ed8;
   --color-brand-pressed: #1e40af;
+  --color-brand-primary-hover: #112a4a;
+  --color-brand-primary-pressed: #0c1f38;
   --color-brand-subtle: #eaf2ff;
   --color-focus-ring: #2563eb;
 
@@ -57,7 +59,18 @@
   /* Icon sizes */
   --icon-sm: 16px;
   --icon-md: 20px;
+  --icon-lg: 24px;
   --icon-xl: 32px;
+
+  /* Shadows (Figma effect styles Greenfield/Shadow/md and /lg) and the dimmed page behind the drawer */
+  --shadow-md: 0 4px 12px rgba(23, 32, 51, 0.08);
+  --shadow-lg: 0 12px 32px rgba(23, 32, 51, 0.12);
+  --color-scrim: rgba(23, 32, 51, 0.5);
+
+  /* App shell (Nav / Sidebar 240 or 72, Nav / Top bar 64) */
+  --sidebar-width: 240px;
+  --sidebar-width-collapsed: 72px;
+  --topbar-height: 64px;
 
   /* Typography (Figma text styles "Greenfield/Desktop/...", family Inter) */
   --font-family-base: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

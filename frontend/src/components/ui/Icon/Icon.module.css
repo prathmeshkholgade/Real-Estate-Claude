@@ -1,0 +1,14 @@
+.icon {
+  flex: 0 0 auto;
+  display: inline-block;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  background-color: currentColor;
+  -webkit-mask: var(--icon-src) center / contain no-repeat;
+  mask: var(--icon-src) center / contain no-repeat;
+}
+
+.lg {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+}
