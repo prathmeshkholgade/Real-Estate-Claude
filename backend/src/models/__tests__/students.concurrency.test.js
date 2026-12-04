@@ -14,6 +14,7 @@ import {
   giveNumber,
   importRow,
   inTransaction,
+  linkGuardian,
   makePrimaryContact,
   Refused,
   register,
@@ -647,6 +648,112 @@ describe('students: two people, one record', () => {
     await expect(change(second, 1)).rejects.toThrow('record_changed');
     await change(first, 2); // the two with app access swap
     expect(await slots()).toEqual({ [first]: 1, [second]: null, [third]: 2 });
+  });
+
+  describe('linking a guardian', () => {
+    // A has slot 1. B has a mobile, and slot 2 or no app access.
+    const twoGuardians = async (slotOfB) => {
+      const school = await aSchool();
+      const { studentId, guardianId: a } = await enrolled(school, await section(school, 'A', 5), 1);
+      const b = await f.guardian(school, studentId, await f.parent(school), {
+        app_access_slot: slotOfB,
+      });
+      // Older than any change of the test, so that a change of these rows is seen in the time too.
+      await admin.query(
+        "UPDATE student_guardians SET last_changed_at = '2026-01-01' WHERE student_id = ?",
+        [studentId],
+      );
+      const link = (conn, parentId, more) =>
+        linkGuardian(conn, {
+          schoolId: school.id,
+          userId: school.userId,
+          clock,
+          studentId,
+          parentId,
+          relationship: 'grandmother',
+          ...more,
+        });
+      const links = () =>
+        rows('SELECT * FROM student_guardians WHERE student_id = ? ORDER BY id', [studentId]);
+      const slots = async () => (await links()).map((l) => [l.id, l.app_access_slot]);
+      return { school, studentId, a, b, link, links, slots };
+    };
+
+    it('STU-TC-150 an empty second place goes only to the new guardian, and nobody else changes', async () => {
+      const { school, a, b, link, links, slots } = await twoGuardians(null);
+      const before = await links();
+      const withoutMobile = await f.parent(school, { mobile: null });
+      const withMobile = await f.parent(school);
+      const another = await f.parent(school);
+      await commitSetUp();
+      const none = (await link(people[0], withoutMobile)).guardianId;
+      expect(await slots()).toEqual([
+        [a, 1],
+        [b, null],
+        [none, null],
+      ]);
+      const c = (await link(people[0], withMobile)).guardianId;
+      const d = (await link(people[0], another)).guardianId; // the place is taken now
+      expect(await slots()).toEqual([
+        [a, 1],
+        [b, null],
+        [none, null],
+        [c, 2],
+        [d, null],
+      ]);
+      expect((await links()).slice(0, 2)).toEqual(before);
+    });
+
+    it.each([2, null])(
+      'STU-TC-151 linking as the primary contact follows STU-BR-27 (the other one had slot %s)',
+      async (slotOfB) => {
+        const { school, studentId, a, b, link, links, slots } = await twoGuardians(slotOfB);
+        const before = await links();
+        const parentId = await f.parent(school);
+        const withoutMobile = await f.parent(school, { mobile: null });
+        await commitSetUp();
+        const asPrimary = (id, guardiansVersion) =>
+          link(people[0], id, { asPrimaryContact: true, guardiansVersion });
+        await expect(asPrimary(withoutMobile, 1)).rejects.toThrow('mobile_needed');
+        await expect(asPrimary(before[0].parent_id, 1)).rejects.toThrow('already_linked');
+        await expect(asPrimary(parentId, 2)).rejects.toThrow('record_changed');
+        expect(await links()).toEqual(before);
+        const c = (await asPrimary(parentId, 1)).guardianId;
+        expect(await slots()).toEqual([
+          [a, 2],
+          [b, null],
+          [c, 1],
+        ]);
+        const [student] = await rows('SELECT guardians_version AS v FROM students WHERE id = ?', [
+          studentId,
+        ]);
+        expect(student.v).toBe(2);
+      },
+    );
+
+    it(
+      `STU-TC-152 two guardians linked at once: one gets the empty place (${ROUNDS} rounds)`,
+      async () => {
+        for (let round = 0; round < ROUNDS; round += 1) {
+          const { school, a, b, link, links } = await twoGuardians(null);
+          const parents = [await f.parent(school), await f.parent(school)];
+          const results = await together(parents.map((id) => (conn) => link(conn, id)));
+          expect(succeeded(results)).toHaveLength(2);
+          const now = await links();
+          expect(now.slice(0, 2).map((l) => [l.id, l.app_access_slot])).toEqual([
+            [a, 1],
+            [b, null],
+          ]);
+          expect(
+            now
+              .slice(2)
+              .map((l) => l.app_access_slot)
+              .sort(),
+          ).toEqual([2, null]);
+        }
+      },
+      TIMEOUT,
+    );
   });
 
   it(

@@ -17,7 +17,7 @@ The API registers a student with guardians, class and uploaded documents in one 
 - [ ] Registrations at the same moment never give the same number twice and never overfill a section, also for the first number of a year.
 - [ ] A duplicate that the person has not confirmed is refused with the matches; a second click after a lost connection creates no second student. Matches cover drafts, students and students who left.
 - [ ] An existing parent is linked, never changed, except an empty address of the first guardian. A mobile in use is refused at its field with that parent’s name; the same mobile at another school is accepted.
-- [ ] App access goes to the primary contact and the next guardian with a mobile, at most 2.
+- [ ] App access goes to the primary contact and the next guardian with a mobile, at most 2. Who gets the second place is decided in one function, so that the Parents module can add the mark there (STU-BR-26, 93).
 - [ ] The person’s own temporary uploads are attached, and are verified when the originals were ticked; somebody else’s are refused.
 - [ ] The parent search needs `students.create` and `parents.view`, shows at most 10 of the own school, and shows only children the person may see.
 - [ ] The registration is written so that STU-014 can use the same code for a draft.
@@ -30,6 +30,7 @@ The API registers a student with guardians, class and uploaded documents in one 
 - Screens (STU-010 to 012).
 - Uploading the files (STU-007). Until then the tests create uploads themselves.
 - Drafts (STU-014).
+- Passing over a parent marked "No app access" for any child of the school (PAR-BR-36): the column does not exist yet. The Parents module adds the check and its test.
 
 ## Verification
 

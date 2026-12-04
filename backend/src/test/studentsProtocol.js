@@ -615,23 +615,87 @@ export function makePrimaryContact(
     const parents = await lockParents(conn, schoolId, [chosen.parentId, previous.parentId]);
     const { mobile, full_name: parentName } = parents.get(chosen.parentId);
     if (!mobile) throw new Refused('mobile_needed', { parentName }); // STU-BR-65
-    await conn.query(
-      `UPDATE student_guardians
-       SET app_access_slot = NULL, last_changed_at = UTC_TIMESTAMP(), last_changed_by_user_id = ?
-       WHERE school_id = ? AND student_id = ? AND app_access_slot IS NOT NULL`,
-      [userId, schoolId, studentId],
+    await freePrimarySlot(conn, { schoolId, userId, studentId, previousId: previous.id });
+    await setSlot(conn, { userId, id: guardianId, slot: 1 });
+  });
+}
+
+const setSlot = (conn, { userId, id, slot }) =>
+  conn.query(
+    `UPDATE student_guardians
+     SET app_access_slot = ?, last_changed_at = UTC_TIMESTAMP(), last_changed_by_user_id = ?
+     WHERE id = ?`,
+    [slot, userId, id],
+  );
+
+/** STU-BR-27: the previous primary contact moves to slot 2, whoever had slot 2 loses it. */
+async function freePrimarySlot(conn, { schoolId, userId, studentId, previousId }) {
+  await conn.query(
+    `UPDATE student_guardians
+     SET app_access_slot = NULL, last_changed_at = UTC_TIMESTAMP(), last_changed_by_user_id = ?
+     WHERE school_id = ? AND student_id = ? AND app_access_slot IS NOT NULL`,
+    [userId, schoolId, studentId],
+  );
+  await setSlot(conn, { userId, id: previousId, slot: 2 });
+}
+
+/**
+ * Links an existing parent to a student (part 2). An empty slot 2 goes to the new guardian only, if
+ * the parent has a mobile, and no other row changes (STU-BR-26, PAR-BR-43). With `asPrimaryContact`
+ * it follows STU-BR-27, and only then the version is checked, because only then something is replaced
+ * (db.md, "Two people, one record"). The mark "No app access" (STU-BR-93) has no column yet: the
+ * Parents module adds its check here, for any child of the school, under the parent's lock.
+ */
+export function linkGuardian(
+  conn,
+  {
+    schoolId,
+    userId,
+    studentId,
+    parentId,
+    relationship,
+    asPrimaryContact = false,
+    guardiansVersion,
+    clock,
+  },
+) {
+  return inTransaction(conn, async () => {
+    await lockStudent(conn, schoolId, studentId);
+    await refuseIfLeft(conn, studentId, await schoolToday(conn, schoolId, clock));
+    const [{ affectedRows }] = await conn.query(
+      `UPDATE students SET guardians_version = guardians_version + 1
+       WHERE id = ? AND school_id = ? AND (? = 0 OR guardians_version = ?)`,
+      [studentId, schoolId, asPrimaryContact ? 1 : 0, guardiansVersion ?? 0],
     );
-    for (const [id, slot] of [
-      [previous.id, 2],
-      [guardianId, 1],
-    ]) {
-      await conn.query(
-        `UPDATE student_guardians
-         SET app_access_slot = ?, last_changed_at = UTC_TIMESTAMP(), last_changed_by_user_id = ?
-         WHERE id = ?`,
-        [slot, userId, id],
-      );
+    if (affectedRows !== 1) throw new Refused('record_changed');
+    const links = await rowsOf(
+      conn,
+      `SELECT id, parent_id AS parentId, app_access_slot AS slot FROM student_guardians
+       WHERE school_id = ? AND student_id = ?`,
+      [schoolId, studentId],
+    );
+    if (links.some((l) => l.parentId === parentId)) throw new Refused('already_linked');
+    const previous = links.find((l) => l.slot === 1);
+    const parents = await lockParents(
+      conn,
+      schoolId,
+      asPrimaryContact ? [parentId, previous.parentId] : [parentId],
+    );
+    const { mobile, full_name: parentName } = parents.get(parentId);
+    let slot = null;
+    if (asPrimaryContact) {
+      if (!mobile) throw new Refused('mobile_needed', { parentName }); // STU-BR-22
+      await freePrimarySlot(conn, { schoolId, userId, studentId, previousId: previous.id });
+      slot = 1;
+    } else if (mobile && !links.some((l) => l.slot === 2)) {
+      slot = 2;
     }
+    const [{ insertId }] = await conn.query(
+      `INSERT INTO student_guardians (school_id, student_id, parent_id, relationship,
+         app_access_slot, last_changed_by_user_id) VALUES (?, ?, ?, ?, ?, ?)`,
+      [schoolId, studentId, parentId, relationship, slot, userId],
+    );
+    return { guardianId: insertId };
   });
 }
 

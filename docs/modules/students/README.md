@@ -103,8 +103,8 @@ Guardians
 - STU-BR-23: A mobile number is unique per school among parents. A number already in use is refused, and the message names the parent who has it (V-PAR-02, R2-Q14).
 - STU-BR-24: A registered student has at least one guardian and exactly one primary contact (R1-Q7). In registration it is the first guardian (AD-STU-03).
 - STU-BR-25: A student may have any number of guardians, at most 2 of them with app access (BR-PAR-01, R1-Q7). The primary contact is always one of these (R2-Q16).
-- STU-BR-26: App access goes to the primary contact and then to the next guardian linked who has a mobile number and is not marked "No app access" (STU-BR-93), until there are 2. Choosing it by hand comes with the Parents module (R2-Q16, with R2-Q14).
-- STU-BR-27: If a guardian without app access becomes the primary contact when 2 others have it, the previous primary contact keeps it and the other one loses it (approved with stage 1). A guardian marked "No app access" cannot become the primary contact (STU-BR-65, 93).
+- STU-BR-26: App access goes to the primary contact and then to the next guardian linked who has a mobile number and is not marked "No app access" for any child of the school (STU-BR-93), until there are 2. When a guardian is linked later while the second place is empty, only the **new** guardian can get it, under the same conditions; nobody else's access changes (PAR-BR-43). The one exception is linking with "Make this parent the primary contact" (STU-BR-27). Choosing it by hand comes with the Parents module (R2-Q16, with R2-Q14).
+- STU-BR-27: If a guardian without app access becomes the primary contact when 2 others have it, the previous primary contact keeps it and the other one loses it (approved with stage 1), without getting the mark "No app access". This also applies when staff tick "Make this parent the primary contact" while linking (developer, 2026-12-04). A guardian marked "No app access" cannot become the primary contact (STU-BR-65, 93).
 - STU-BR-28: After registration, linking a guardian needs `parents.edit`. Making one the primary contact replaces the current one (V-STU-09, R2-Q16).
 - STU-BR-29: Relationships are Mother, Father, Guardian, Grandmother, Grandfather (V-PAR-04, AUTH-Q-005).
 - STU-BR-30: The address is stored on the parent. The student shows the primary contact's address, and the primary contact is the emergency contact (R2-Q17).
@@ -165,7 +165,7 @@ Correcting guardians (approved by the developer, 2026-12-03)
 - STU-BR-64: A linked guardian's relationship to a student can be changed with `parents.edit` (principal, school admin). It changes for that student only, not for siblings.
 - STU-BR-65: A guardian who is already linked can be made the primary contact with `parents.edit`. The guardian needs a mobile number, otherwise it is refused with "Sunita Sharma needs a mobile number to be the primary contact". A guardian marked "No app access" for this student is refused too, until the mark is removed (STU-BR-93); the text comes with the contract of part 2. The previous primary contact stays linked, app access follows STU-BR-26 and 27, and the student's address and emergency contact become the new one's.
 - STU-BR-66: A parent's own details, including a wrong phone number, are corrected in the **Parents** module, because siblings share the record. Until then a wrong number cannot be corrected in the system, so Parents is a go-live condition.
-- STU-BR-67: Unlinking a wrongly linked parent belongs to the **Parents** module (`parents.unlink`, with a confirmation, BR-PAR-02). It must keep STU-BR-24: the only guardian cannot be unlinked, and a primary contact only after another guardian has taken over. App access that becomes free goes to the next guardian with a mobile number who is not marked "No app access" (STU-BR-26, 93).
+- STU-BR-67: Unlinking a wrongly linked parent belongs to the **Parents** module (`parents.unlink`, with a confirmation, BR-PAR-02). It must keep STU-BR-24: the only guardian cannot be unlinked, and a primary contact only after another guardian has taken over. App access that becomes free goes to the next guardian with a mobile number who is not marked "No app access" for any child of the school (STU-BR-26, 93). If there is none, the place stays empty.
 
 Draft addresses and files before Register (approved by the developer, 2026-12-03)
 
@@ -206,7 +206,7 @@ Added after the database reviews (developer, 2026-12-03)
 
 Added with the parents module (developer, 2026-12-04)
 
-- STU-BR-93: Staff can mark a guardian "No app access" for one child. App access is never given automatically to a marked guardian, and a marked guardian cannot become the primary contact until the mark is removed. The primary contact cannot be marked. Removing someone's app access sets the mark. Losing it automatically, because a third guardian became the primary contact (STU-BR-27), does not. A new registration has no marks. The Parents module owns the mark: its column, migration, API and control.
+- STU-BR-93: Staff can mark a guardian "No app access" for one child. A parent who is marked for **any** child of the school never gets app access automatically, for any child (PAR-BR-36). A marked guardian cannot become the primary contact of the child the mark is for until it is removed; for another child the same parent can still be chosen as primary contact, and has access there (PAR-BR-37). The primary contact cannot be marked. Removing someone's app access sets the mark. Losing it automatically, because a third guardian became the primary contact (STU-BR-27), does not. A new registration adds no marks, but an existing parent who is chosen as a further guardian may be marked for another child, and is then passed over. The Parents module owns the mark: its column, migration, API and control.
 
 ## Differences from Figma
 
@@ -389,6 +389,8 @@ Guardians
 - [ ] The primary contact cannot be saved without a mobile. A further guardian can, and then has no app access.
 - [ ] A mobile used by another parent of the school is refused with that parent's name. The same mobile at another school is accepted.
 - [ ] A student always has exactly one primary contact and at most 2 guardians with app access, and the primary contact is one of them.
+- [ ] Linking a guardian while the second app access place is empty gives it only to the new guardian, and changes nobody else's access. Linking one as the primary contact keeps access for the previous primary contact; the other guardian loses it and is not marked.
+- [ ] A parent marked "No app access" for any child of the school gets no app access automatically, for any child (added by the Parents module with the mark).
 
 - [ ] A principal or school admin can change a guardian's relationship, for that student only, and can make a linked guardian the primary contact. A guardian without a mobile is refused. Nobody else can do either.
 

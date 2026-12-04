@@ -157,6 +157,9 @@ Stage 3 (database) has no ticket: its rows prove the design in [`docs/modules/st
 | STU-TC-147 | STU-001 | Scroll position | component | Open another page, then Back | The new page starts at the top | `AppShell.test.jsx` | pass (2026-12-04) |
 | STU-TC-148 | STU-001 | Look at four sizes | e2e | 1440x1000, 1366x768, 1280x720, 375x812 and the open phone menu; the colours of page and top bar | As the saved pictures; no sideways scrolling | `e2e/tests/students/appShell.spec.js` | pass (2026-12-04) |
 | STU-TC-149 | STU-001 | Long names | e2e | A person of 100 and a school of 150 characters at 1280, 800 and 375 | Cut with "…"; no sideways scrolling | `e2e/tests/students/appShell.spec.js` | pass (2026-12-04) |
+| STU-TC-150 | part 2 rules | Linking a guardian while the second app access place is empty or taken (STU-BR-26, PAR-BR-43) | integration | A has slot 1; B has a mobile and no access; link C with a mobile, then D; the same with a C without a mobile | C gets slot 2, D none; without a mobile the place stays empty; the rows of A and B do not change at all | `concurrency` | pass (2026-12-04) |
+| STU-TC-151 | part 2 rules | Linking a guardian as the primary contact (STU-BR-27) | integration | A has slot 1, B slot 2 or none; link C with "Make this parent the primary contact"; a parent without a mobile; an old version; a parent who is already linked | C 1, A 2, B none; the others are refused and change nothing | `concurrency` | pass (2026-12-04) |
+| STU-TC-152 | part 2 rules | Two guardians linked at the same moment to one empty place (PAR-BR-43) | integration | 20 rounds, two connections | Both are linked, exactly one gets slot 2 | `concurrency` | pass (2026-12-04) |
 
 ## Validation parity
 
@@ -170,7 +173,8 @@ The shared schemas and messages are tested (STU-TC-124 to 134). The API and the 
 - **A database account with few privileges:** the migrations ran as the local test account only (see `docs/ARCHITECTURE.md`).
 - **The development database:** it was not migrated or seeded.
 - **Clearing a parent's mobile in the Parents module:** it does not exist yet. The reference protocol has both sides (STU-TC-105); that module must use the same lock order, and test it.
-- **At the same moment:** two people linking guardians to one student with different versions, and replacing a file.
+- **At the same moment:** two people linking a primary contact to one student, and replacing a file.
+- **A parent marked "No app access" for any child gets no access automatically (STU-BR-26, 67, 93; PAR-BR-36):** the mark has no column on this branch. The Parents module adds it and must test: marked for a sibling and registered as a further guardian (passed over, the next one with a mobile gets the place); marked for a sibling and linked (the place stays empty); the next one in line after unlinking; chosen as primary contact of another child (has access); losing access through STU-BR-27 (no mark).
 - **A save in which nothing changed, and the clean-up jobs** (drafts, uploads, imports): stage 5.
 - **The same child with two different new parents, registered in exactly the same moment:** nothing that both would lock exists, so both can be stored (db.md, Assumptions).
 - **The overlap triggers on another MySQL setting** (statement-based binary logging, MySQL 8.4): only row-based logging on 8.0.45 was used.

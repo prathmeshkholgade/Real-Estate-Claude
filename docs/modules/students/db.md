@@ -801,7 +801,7 @@ Without a search MySQL starts from the placements and sorts; it does not read th
 | 23 | DB | `uq_parents_school_id_mobile`, which allows many NULLs. The service turns the error into the message with the parent's name |
 | 24 | DB + service | At most one primary contact: slot 1. At least one: written with the student in one transaction |
 | 25 | DB | Two slots, and the primary contact is slot 1 |
-| 26, 27 | Service | Who gets slot 2: by `id` order, under the student's lock. A guardian marked "No app access" is passed over (93) |
+| 26, 27 | Service | Who gets slot 2, under the student's lock. At registration: by `id` order. When a guardian is linked later: only the new one, if slot 2 is empty; no other row changes, unless the new one becomes the primary contact (27). A parent marked "No app access" for any child of the school is passed over (93) |
 | 28, 64, 65 | DB + service | Permission and `guardians_version`: service. Mobile needed: trigger |
 | 29, 49 | DB | ENUMs |
 | 30 | Service | The address is only on `parents`, and is read through slot 1 |
@@ -829,7 +829,7 @@ Without a search MySQL starts from the placements and sorts; it does not read th
 | 58, 61 | DB + service | After the date of birth: CHECK. Not after the session's end: service |
 | 63 | DB + service | `last_changed_at`, `last_changed_by_user_id`, written with the version |
 | 66, 67 | – | Parents module. The mobile trigger and the slots already protect its writes |
-| 93 | – | The mark "No app access" on a guardian link: the Parents module adds the column in its own migration and decides how it is enforced. Until then no link is marked. The column needs a default of "not marked", because registration and import add links without naming it |
+| 93 | – | The mark "No app access" on a guardian link: the Parents module adds the column in its own migration and decides how it is enforced. Until then no link is marked. Automatic access must look at **all** links of the parent in the school, not only at this student's, and read them under the parent's lock. The column needs a default of "not marked", because registration and import add links without naming it |
 | 68 | Service | School and permission. A registered draft has no row |
 | 69, 70 | Service, screen | Continue saves with the version. Unsaved entries are only in the page's memory |
 | 71 | DB + service | No owner = temporary. Attaching is one conditional UPDATE (own upload, not attached, under 24 hours, one row affected), so it works once |
@@ -869,7 +869,7 @@ Sections and counters are last, because other registrations wait for them. Auth'
 
 **Who needs which lock:**
 
-- **Whoever gives a guardian slot 1 or 2** locks those parents by id, after the student: registration, make primary contact, link with app access. Otherwise the mobile could be cleared in the same moment ([parents](#parents)).
+- **Whoever gives a guardian slot 1 or 2** locks those parents by id, after the student: registration, make primary contact, link with app access (`linkGuardian` in the reference protocol). Otherwise the mobile could be cleared in the same moment ([parents](#parents)).
 - **Whoever attaches an upload** locks the student, and refuses if the student left (STU-BR-83), or the draft.
 - **Whoever writes placements** locks the student first. The overlap triggers are behind that, not instead of it.
 
