@@ -1,6 +1,6 @@
 # students: the student record
 
-> **Status: stage 1 (spec) and stage 2 (pages) approved, stage 3 (database design) approved, all on 2026-12-03. Stage 4 (API contract) of part 1 approved on 2026-12-04.** The spec includes the rules added after stage 1: STU-BR-57 to 92.
+> **Status: stage 1 (spec) and stage 2 (pages) approved, stage 3 (database design) approved, all on 2026-12-03. Stage 4 (API contract) of part 1 approved on 2026-12-04.** The spec includes the rules added after stage 1: STU-BR-57 to 93.
 
 Prefix `STU`. Branch `feature/students`. Board: [docs/execution/students/](../../execution/students/README.md).
 
@@ -103,8 +103,8 @@ Guardians
 - STU-BR-23: A mobile number is unique per school among parents. A number already in use is refused, and the message names the parent who has it (V-PAR-02, R2-Q14).
 - STU-BR-24: A registered student has at least one guardian and exactly one primary contact (R1-Q7). In registration it is the first guardian (AD-STU-03).
 - STU-BR-25: A student may have any number of guardians, at most 2 of them with app access (BR-PAR-01, R1-Q7). The primary contact is always one of these (R2-Q16).
-- STU-BR-26: App access goes to the primary contact and then to the next guardian linked who has a mobile number, until there are 2. Choosing it by hand comes with the Parents module (R2-Q16, with R2-Q14).
-- STU-BR-27: If a guardian without app access becomes the primary contact when 2 others have it, the previous primary contact keeps it and the other one loses it (approved with stage 1).
+- STU-BR-26: App access goes to the primary contact and then to the next guardian linked who has a mobile number and is not marked "No app access" (STU-BR-93), until there are 2. Choosing it by hand comes with the Parents module (R2-Q16, with R2-Q14).
+- STU-BR-27: If a guardian without app access becomes the primary contact when 2 others have it, the previous primary contact keeps it and the other one loses it (approved with stage 1). A guardian marked "No app access" cannot become the primary contact (STU-BR-65, 93).
 - STU-BR-28: After registration, linking a guardian needs `parents.edit`. Making one the primary contact replaces the current one (V-STU-09, R2-Q16).
 - STU-BR-29: Relationships are Mother, Father, Guardian, Grandmother, Grandfather (V-PAR-04, AUTH-Q-005).
 - STU-BR-30: The address is stored on the parent. The student shows the primary contact's address, and the primary contact is the emergency contact (R2-Q17).
@@ -163,9 +163,9 @@ Editing a student (approved by the developer, 2026-12-03)
 Correcting guardians (approved by the developer, 2026-12-03)
 
 - STU-BR-64: A linked guardian's relationship to a student can be changed with `parents.edit` (principal, school admin). It changes for that student only, not for siblings.
-- STU-BR-65: A guardian who is already linked can be made the primary contact with `parents.edit`. The guardian needs a mobile number, otherwise it is refused with "Sunita Sharma needs a mobile number to be the primary contact". The previous primary contact stays linked, app access follows STU-BR-26 and 27, and the student's address and emergency contact become the new one's.
+- STU-BR-65: A guardian who is already linked can be made the primary contact with `parents.edit`. The guardian needs a mobile number, otherwise it is refused with "Sunita Sharma needs a mobile number to be the primary contact". A guardian marked "No app access" for this student is refused too, until the mark is removed (STU-BR-93); the text comes with the contract of part 2. The previous primary contact stays linked, app access follows STU-BR-26 and 27, and the student's address and emergency contact become the new one's.
 - STU-BR-66: A parent's own details, including a wrong phone number, are corrected in the **Parents** module, because siblings share the record. Until then a wrong number cannot be corrected in the system, so Parents is a go-live condition.
-- STU-BR-67: Unlinking a wrongly linked parent belongs to the **Parents** module (`parents.unlink`, with a confirmation, BR-PAR-02). It must keep STU-BR-24: the only guardian cannot be unlinked, and a primary contact only after another guardian has taken over. App access that becomes free goes to the next guardian with a mobile number (STU-BR-26).
+- STU-BR-67: Unlinking a wrongly linked parent belongs to the **Parents** module (`parents.unlink`, with a confirmation, BR-PAR-02). It must keep STU-BR-24: the only guardian cannot be unlinked, and a primary contact only after another guardian has taken over. App access that becomes free goes to the next guardian with a mobile number who is not marked "No app access" (STU-BR-26, 93).
 
 Draft addresses and files before Register (approved by the developer, 2026-12-03)
 
@@ -203,6 +203,10 @@ Added after the database reviews (developer, 2026-12-03)
 - STU-BR-90: An import that is not finished 24 hours after the upload counts as failed and its CSV is deleted. Students already imported stay.
 - STU-BR-91: In names, tabs, line breaks and unusual spaces (often pasted from Word or Excel) become one normal space; they are never a reason to refuse a name. Other control characters are refused. The zero-width joiner and non-joiner (U+200D, U+200C) are kept, because names in Hindi, Marathi, Malayalam and other Indian scripts can need them. Duplicates are found with or without them.
 - STU-BR-92: The year of a report card is between 1990 and 2100.
+
+Added with the parents module (developer, 2026-12-04)
+
+- STU-BR-93: Staff can mark a guardian "No app access" for one child. App access is never given automatically to a marked guardian, and a marked guardian cannot become the primary contact until the mark is removed. The primary contact cannot be marked. Removing someone's app access sets the mark. A new registration has no marks. The Parents module owns the mark: its column, migration, API and control.
 
 ## Differences from Figma
 

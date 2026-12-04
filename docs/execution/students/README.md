@@ -11,6 +11,7 @@ The database covers both parts. Each part has its own API contract, tickets, bui
 | 1. Register and find students | Sidebar, top bar and "Log out" in the user menu; shared components; student list with search, filters and export; registration with drafts, guardians, class and documents; profile pages with documents |
 | 2. Everything else | CSV import; class change and undo; transfer and cancel; linking a parent and correcting guardians; editing a student (API now, the screen waits for STU-Q-001) |
 
+- Part 2 also follows the mark "No app access" (STU-BR-93, developer, 2026-12-04), which changed STU-BR-26, 27, 65 and 67. Making a guardian the primary contact must refuse a marked one, with a new text in the contract of part 2, and linking a parent must not give a marked guardian app access. The Parents module adds the column in its own migration, so part 2 needs that migration first. The reference protocol (`makePrimaryContact`) does not know the mark yet. Part 1 does not change.
 - Inside a part: contract and shared pieces first, one at a time; then independent tickets in parallel.
 - The developer is asked to approve each part's contract with its texts, and to try each finished part. In between only if a rule or table must change, or something is blocked.
 - Nothing is merged into `testing` until the developer asks. Part 1 alone is not for a real school ("Go-live conditions" in [PROJECT.md](../../PROJECT.md)).
