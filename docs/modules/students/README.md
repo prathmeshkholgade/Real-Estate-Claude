@@ -206,7 +206,7 @@ Added after the database reviews (developer, 2026-12-03)
 
 Added with the parents module (developer, 2026-12-04)
 
-- STU-BR-93: Staff can mark a guardian "No app access" for one child. App access is never given automatically to a marked guardian, and a marked guardian cannot become the primary contact until the mark is removed. The primary contact cannot be marked. Removing someone's app access sets the mark. A new registration has no marks. The Parents module owns the mark: its column, migration, API and control.
+- STU-BR-93: Staff can mark a guardian "No app access" for one child. App access is never given automatically to a marked guardian, and a marked guardian cannot become the primary contact until the mark is removed. The primary contact cannot be marked. Removing someone's app access sets the mark. Losing it automatically, because a third guardian became the primary contact (STU-BR-27), does not. A new registration has no marks. The Parents module owns the mark: its column, migration, API and control.
 
 ## Differences from Figma
 

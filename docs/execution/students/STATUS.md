@@ -9,11 +9,11 @@ Last updated: 2026-12-04
 - **Stage 3 (database) is finished** (2026-12-04). The ERD and table specs in `docs/modules/students/db.md` (13 tables) were approved on 2026-12-03, with "who did it" columns added. Migrations, models and schema tests are written and reviewed (`/db-design-review` and qa-reviewer, no blockers). The developer approved all 15 decisions from the reviews (STU-BR-86 to 92 and table protections); all of them are made and tested. The state before the fixes is commit `2f2669a`.
 - `npm run check` passes (338 shared, 873 backend, 219 frontend tests), and so does `npm run test:e2e` (80 tests).
 - **Stage 4 (contract) of part 1 is approved** (2026-12-04): the API contract ("Interfaces" in the spec), and the schemas, messages and labels in `shared/`.
-- No API, screen or ticket of this module exists yet.
+- STU-001 (app shell) is being built. No API or screen of this module exists yet.
 
 ## Next actions
 
-- Write the tickets of part 1 and have them approved. Then build the sidebar, top bar and user menu first, because the parents screens wait for them.
+- The tickets of part 1 (STU-001 to 016) are approved (2026-12-04). Build the sidebar, top bar and user menu first, because the parents screens wait for them.
 
 ## Blockers
 
