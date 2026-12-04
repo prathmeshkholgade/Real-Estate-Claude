@@ -279,7 +279,7 @@ Notes:
 - **School isolation for other modules (DEC-007):** `users` and `academic_sessions` have a unique index on `(school_id, id)` (`uq_users_school_id_id`, `uq_academic_sessions_school_id_id`, migration `20261203160000`). A table that points to them with `(school_id, <column>)` cannot point to another school. Every parent table of the students module has the same kind of index.
 - **"Who did it" links**, each `ON DELETE SET NULL` with a same-school trigger: `students`, `student_guardians` and `student_drafts` (`last_changed_by_user_id`), `student_enrolments` (`placed_by_user_id`), `student_transfers` (`confirmed_by_user_id`, `cancelled_by_user_id`), `student_documents` (`uploaded_by_user_id`, `verified_by_user_id`), `student_imports` (`created_by_user_id`).
 - **No status column on students:** upcoming, active, transfer pending and left are read from the placement and transfer dates. A draft is a row in `student_drafts`, not a student.
-- **Triggers:** 9 of auth and 27 of students. The privileges they need are in `docs/ARCHITECTURE.md`.
+- **Triggers:** 9 of auth and 29 of students. The privileges they need are in `docs/ARCHITECTURE.md`.
 
 Still to come, not in the database:
 
@@ -318,4 +318,4 @@ Still to come, not in the database:
 | student_documents     | students           | implemented | Uploaded files of a student or draft, and temporary uploads; verification |
 | student_imports       | students           | implemented | CSV imports: file, progress, result; kept 30 days |
 | student_import_errors | students           | implemented | Rows of an import that were not imported, and why |
-| school_counters       | students           | implemented | Next admission number and TC number per school and year |
+| school_counters       | students           | implemented | Last admission number and TC number given, per school and year |

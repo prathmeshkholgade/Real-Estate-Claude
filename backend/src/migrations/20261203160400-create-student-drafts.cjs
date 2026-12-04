@@ -3,10 +3,13 @@
 // students module, 5 of 7: student_drafts and student_draft_guardians (docs/modules/students/db.md).
 
 const {
+  MOBILE,
   buildSchema,
   changes,
   cleanName,
   dropTables,
+  filledIn,
+  hasFormat,
   otherSchoolAccount,
 } = require('./lib/schemaKit.cjs');
 
@@ -132,7 +135,13 @@ module.exports = {
         'student_drafts',
         'chk_student_drafts_nationality',
         ['nationality'],
-        "REGEXP_LIKE(nationality, '^[A-Z]{2}$', 'c')",
+        hasFormat('nationality', '[A-Z]{2}'),
+      );
+      await kit.check(
+        'student_drafts',
+        'chk_student_drafts_previous_school',
+        ['previous_school'],
+        filledIn('previous_school'),
       );
       await kit.check(
         'student_drafts',
@@ -218,7 +227,7 @@ module.exports = {
         'student_draft_guardians',
         'chk_student_draft_guardians_mobile_format',
         ['mobile'],
-        "REGEXP_LIKE(mobile, '^[+]91[6-9][0-9]{9}$')",
+        hasFormat('mobile', MOBILE),
       );
       await kit.check(
         'student_draft_guardians',
@@ -232,6 +241,14 @@ module.exports = {
         ['email'],
         'CHAR_LENGTH(email) = LENGTH(email)',
       );
+      for (const column of ['occupation', 'address']) {
+        await kit.check(
+          'student_draft_guardians',
+          `chk_student_draft_guardians_${column}`,
+          [column],
+          filledIn(column),
+        );
+      }
       // A chosen parent is read from parents, never copied. Only an address may be added (STU-BR-84).
       await kit.check(
         'student_draft_guardians',

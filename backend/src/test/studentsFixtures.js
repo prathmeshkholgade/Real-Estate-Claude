@@ -151,6 +151,8 @@ export function makeFixtures(run) {
         school_id: school.id,
         academic_session_id: school.sessionId,
         file_name: 'students.csv',
+        // Every status after "checking" has the time of the check, except perhaps "failed".
+        checked_at: ['checked', 'importing', 'finished'].includes(row.status) ? new Date() : null,
         ...row,
       }),
     importError: (importId, row = {}) =>

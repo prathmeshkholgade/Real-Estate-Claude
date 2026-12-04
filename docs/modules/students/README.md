@@ -1,6 +1,6 @@
 # students: the student record
 
-> **Status: stage 1 (spec) and stage 2 (pages) approved, stage 3 (database design) approved, all on 2026-12-03.** The spec includes the rules added after stage 1: STU-BR-57 to 85.
+> **Status: stage 1 (spec) and stage 2 (pages) approved, stage 3 (database design) approved, all on 2026-12-03.** The spec includes the rules added after stage 1: STU-BR-57 to 92.
 
 Prefix `STU`. Branch `feature/students`. Board: [docs/execution/students/](../../execution/students/README.md).
 
@@ -194,6 +194,16 @@ Added with the database approval (developer, 2026-12-03)
 - STU-BR-84: If an existing parent without an address is chosen as first guardian, the wizard asks for the address. It is saved on the parent only where it is empty; an address that exists is never changed here.
 - STU-BR-85: The system records who confirmed and who cancelled a transfer, who changed a class, who corrected a guardian link and who verified a document. No screen shows it yet.
 
+Added after the database reviews (developer, 2026-12-03)
+
+- STU-BR-86: A class change is dated no later than the last day of the session.
+- STU-BR-87: The last day of a transfer is not after the end of the student's session. If that session is already over, a transfer is still possible, with today as the last day.
+- STU-BR-88: Nobody can be registered or imported into a session that has ended, even if it is still marked as current.
+- STU-BR-89: Verifying a document is final. To correct it, the file is replaced.
+- STU-BR-90: An import that is not finished 24 hours after the upload counts as failed and its CSV is deleted. Students already imported stay.
+- STU-BR-91: In names, tabs, line breaks and unusual spaces (often pasted from Word or Excel) become one normal space; they are never a reason to refuse a name. Other control characters are refused. The zero-width joiner and non-joiner (U+200D, U+200C) are kept, because names in Hindi, Marathi, Malayalam and other Indian scripts can need them. Duplicates are found with or without them.
+- STU-BR-92: The year of a report card is between 1990 and 2100.
+
 ## Differences from Figma
 
 "Until" means the difference ends when the named module exists.
@@ -327,7 +337,6 @@ All
 
 Assumptions (reversible):
 
-- A transfer's last day is not after the end of the student's current session.
 - A planned class change dated after the last day of a transfer is dropped when the transfer takes effect.
 
 Open for the designer: STU-Q-001, 003, 004, 006 and 007, and the approved texts of STU-Q-002 and 005.

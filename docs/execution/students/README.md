@@ -1,6 +1,6 @@
 # students: execution board
 
-Prefix `STU`. Branch `feature/students`. Spec: [docs/modules/students/README.md](../../modules/students/README.md) (stages 1 and 2 approved, database design approved). Rules: [issue-tracker.md](../../agents/issue-tracker.md).
+Prefix `STU`. Branch `feature/students`. Spec: [docs/modules/students/README.md](../../modules/students/README.md) (stages 1 to 3 finished; next is stage 4 of part 1). Rules: [issue-tracker.md](../../agents/issue-tracker.md).
 
 ## Build plan (developer, 2026-12-03: two parts)
 

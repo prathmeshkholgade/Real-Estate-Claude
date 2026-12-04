@@ -43,6 +43,10 @@ export const LIMITS = {
     sectionCapacityMax: 60,
     sectionCapacityDefault: 40, // sections.capacity DEFAULT
     documentMaxBytes: 5 * 1024 * 1024, // STU-BR-50, chk_student_documents_size
+    reportCardYearMin: 1990, // STU-BR-92, chk_student_documents_report_card_year_range
+    reportCardYearMax: 2100,
     importMaxRows: 2000, // STU-BR-32, chk_student_imports_rows
+    importMaxBytes: 5 * 1024 * 1024, // STU-BR-32; the CSV itself, no column
+    draftGuardiansMax: 20, // technical: no rule limits the guardians, this only limits one request
   },
 };

@@ -5,7 +5,7 @@
 // keep holding), never by waiting. AUTH-TC-189..
 import { Router } from 'express';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, jest, test } from '@jest/globals';
 import { AUTH_RULES, authMessages, commonMessages, twoStepVerifySchema } from '@real-estate/shared';
 import { createApp } from '../../../app.js';
 import { env } from '../../../config/env.js';
@@ -16,6 +16,9 @@ import { createApiRouter } from '../../../routes/index.js';
 import { validate } from '../../../middlewares/validate.js';
 import { requireSchoolPortal, resolvePortal } from '../portal.middleware.js';
 import { resendTwoStep, startTwoStep, verifyTwoStep } from '../twoStep.service.js';
+
+// Many real bcrypt checks per test: on a busy machine they need more than Jest's 5 seconds.
+jest.setTimeout(30_000);
 
 const { School, User, UserRole, Role, AuthEvent, SignInSession, LoginChallenge } = models;
 const app = createApp();

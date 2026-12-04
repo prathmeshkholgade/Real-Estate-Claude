@@ -77,6 +77,8 @@ const prove = async (cases) => {
   const found = [];
   const expected = [];
   for (const [name, { refuse, accept, refusedBy }] of Object.entries(cases)) {
+    // A name without a wrong value proves nothing.
+    expect([name, refuse.length > 0]).toEqual([name, true]);
     for (const [i, action] of refuse.entries()) {
       const error = await tryOut(action);
       const ok = (refusedBy ?? new RegExp(`\\b${name}\\b`)).test(error);
@@ -96,17 +98,28 @@ const values = (insert, column, bad, good) => ({
   accept: good.map((value) => () => insert({ [column]: value })),
 });
 
-const BAD_NAMES = ['', ' ', ' Asha Rao', 'Asha Rao ', 'Asha  Rao'];
+// Every character is compared with the shared functions in students.names.test.js.
+const BAD_NAMES = ['', ' ', ' Asha Rao', 'Asha Rao ', 'Asha  Rao', 'Asha Rao\n', 'Asha\tRao'];
 const GOOD_NAMES = ['A', 'Asha Rao', 'José D’Souza', 'आशा राव'];
+const EMPTY_TEXTS = ['', '  ', '\n', ' \t\r\n', '\u00A0', '\u200B'];
+const FILLED_TEXTS = ['A', 'Two\nlines', ' 12 Lake Road', null];
+const BAD_KEYS = [
+  '11111111-1111-4111-8111-11111111111A',
+  '11111111-1111-4111-8111-11111111111\n',
+  '11111111-1111-4111-8111-1111111111',
+  '../../../../../../../../etc/passwdxx',
+  '',
+];
 const BAD_MOBILES = [
   '9800000001',
   '+915800000001',
   '+9198000000011',
   '+91980000000',
   '+1980000001',
+  '+919800000991\n',
 ];
 const GOOD_MOBILES = ['+919800000991', '+916000000991', null];
-const BAD_COUNTRIES = ['in', 'I1', 'I'];
+const BAD_COUNTRIES = ['in', 'I1', 'I', 'I\n'];
 
 const parent = (row) => f.parent(x.school, row);
 const student = (row) => f.student(x.school, row);
@@ -124,7 +137,7 @@ const NOW = '2026-12-03 10:00:00';
 // ---------- CHECK constraints ----------
 const CHECKS = {
   sections: {
-    chk_sections_name: values(section, 'name', ['b', '1', ''], ['B', 'Y']),
+    chk_sections_name: values(section, 'name', ['b', '1', '', '\n'], ['B', 'Y']),
     chk_sections_capacity: values(section, 'capacity', [0, 61], [1, 60]),
   },
   parents: {
@@ -132,16 +145,28 @@ const CHECKS = {
     chk_parents_mobile_format: values(parent, 'mobile', BAD_MOBILES, GOOD_MOBILES),
     chk_parents_email_lower: values(parent, 'email', ['Asha@x.example'], ['asha@x.example', null]),
     chk_parents_email_ascii: values(parent, 'email', ['josé@x.example'], ['jose@x.example']),
+    chk_parents_occupation: values(parent, 'occupation', EMPTY_TEXTS, FILLED_TEXTS),
+    chk_parents_address: values(parent, 'address', EMPTY_TEXTS, FILLED_TEXTS),
   },
   students: {
     chk_students_full_name: values(student, 'full_name', BAD_NAMES, GOOD_NAMES),
     chk_students_admission_number: values(
       student,
       'admission_number',
-      ['gis-2026-0001', 'GIS-2026-001', 'GIS-26-0001', 'G-2026-0001', 'GIS-2026-00011', ''],
+      [
+        'gis-2026-0001',
+        'GIS-2026-001',
+        'GIS-26-0001',
+        'G-2026-0001',
+        'GIS-2026-00011',
+        'GIS-2026-0001\n',
+        '',
+      ],
       ['GI-2026-0001', 'ABCDEFGHIJ-2026-9999'],
     ),
     chk_students_nationality: values(student, 'nationality', BAD_COUNTRIES, ['IN', null]),
+    chk_students_previous_school: values(student, 'previous_school', EMPTY_TEXTS, FILLED_TEXTS),
+    chk_students_medical_note: values(student, 'medical_note', EMPTY_TEXTS, FILLED_TEXTS),
     chk_students_admission_date: values(
       student,
       'admission_date',
@@ -172,9 +197,11 @@ const CHECKS = {
     chk_student_transfers_tc_number: values(
       transfer,
       'tc_number',
-      ['tc-2026-0001', 'TC-2026-001', 'TC20260001'],
+      // The column ends at 12 characters, so nothing fits behind a complete number.
+      ['tc-2026-0001', 'TC-2026-001', 'TC20260001', 'TC-2026-001\n'],
       ['TC-2026-0001', null],
     ),
+    chk_student_transfers_new_school: values(transfer, 'new_school', EMPTY_TEXTS, FILLED_TEXTS),
     chk_student_transfers_tc_year: values(
       transfer,
       'tc_number',
@@ -185,6 +212,7 @@ const CHECKS = {
   student_drafts: {
     chk_student_drafts_full_name: values(draft, 'full_name', BAD_NAMES, GOOD_NAMES),
     chk_student_drafts_nationality: values(draft, 'nationality', BAD_COUNTRIES, ['IN', null]),
+    chk_student_drafts_previous_school: values(draft, 'previous_school', EMPTY_TEXTS, FILLED_TEXTS),
     chk_student_drafts_section: {
       refuse: [() => draft({ section_id: x.sectionId })],
       accept: [
@@ -207,6 +235,8 @@ const CHECKS = {
       ['asha@x.example', null],
     ),
     chk_student_draft_guardians_email_ascii: values(typed, 'email', ['josé@x.example'], [null]),
+    chk_student_draft_guardians_occupation: values(typed, 'occupation', EMPTY_TEXTS, FILLED_TEXTS),
+    chk_student_draft_guardians_address: values(typed, 'address', EMPTY_TEXTS, FILLED_TEXTS),
     chk_student_draft_guardians_existing: {
       refuse: [
         { full_name: 'Asha Rao' },
@@ -236,6 +266,13 @@ const CHECKS = {
       ],
       accept: [() => doc({ document_type: 'report_card', report_card_year: 2025 })],
     },
+    chk_student_documents_report_card_year_range: values(
+      (row) => doc({ document_type: 'report_card', ...row }),
+      'report_card_year',
+      [1989, 2101, 0],
+      [1990, 2100],
+    ),
+    chk_student_documents_storage_key: values(doc, 'storage_key', BAD_KEYS, [randomUUID()]),
     chk_student_documents_photo_type: {
       refuse: [() => doc({ document_type: 'photo', file_type: 'pdf' })],
       accept: [
@@ -253,6 +290,20 @@ const CHECKS = {
     },
   },
   student_imports: {
+    chk_student_imports_checked: {
+      refuse: [
+        () => job({ status: 'checked', checked_at: null }),
+        () => job({ status: 'importing', checked_at: null }),
+        () => job({ status: 'finished', finished_at: NOW, checked_at: null }),
+      ],
+      accept: [
+        () => job({ status: 'checking' }),
+        () => job({ status: 'failed', finished_at: NOW }), // failed before the check had ended
+        () => job({ status: 'failed', finished_at: NOW, checked_at: NOW }),
+        () => job({ status: 'checked', checked_at: NOW }),
+      ],
+    },
+    chk_student_imports_storage_key: values(job, 'storage_key', BAD_KEYS, [randomUUID(), null]),
     chk_student_imports_finished: {
       refuse: [
         () => job({ status: 'finished' }),
@@ -284,8 +335,30 @@ const CHECKS = {
     },
   },
   school_counters: {
-    chk_school_counters_last_number: values(counter, 'last_number', [0, 10000], [1, 9999]),
+    chk_school_counters_last_number: values(counter, 'last_number', [10000], [0, 1, 9999]),
   },
+};
+
+// Runs work(place) with a copy of student_enrolments: same columns, CHECKs and indexes, no triggers.
+// The copy is TEMPORARY, so it hides the table for this connection only, and only inside `work`.
+const withoutTriggers = async (work) => {
+  await q('CREATE TEMPORARY TABLE placements_copy LIKE student_enrolments');
+  try {
+    await work(async (...placements) => {
+      for (const row of placements) {
+        await f.insert('placements_copy', {
+          school_id: x.school.id,
+          student_id: x.studentId,
+          section_id: x.sectionId,
+          roll_number: 1,
+          starts_on: '2026-04-01',
+          ...row,
+        });
+      }
+    });
+  } finally {
+    await q('DROP TEMPORARY TABLE placements_copy');
+  }
 };
 
 // ---------- unique indexes ----------
@@ -401,12 +474,14 @@ const UNIQUES = {
         },
       ],
     },
+    // The overlap trigger answers before these two indexes. Here they are proved in a copy of the table,
+    // which has its indexes but no triggers. They decide when two people write at the same moment.
     uq_student_enrolments_school_id_student_id_starts_on: {
       refuse: [
-        async () => {
-          await set('student_enrolments', x.enrolmentId, { ends_before: '2026-12-01' });
-          await f.enrolment(x.school, x.studentId, x.sectionId, { roll_number: 2 });
-        },
+        () =>
+          withoutTriggers((place) =>
+            place({ ends_before: '2026-12-01' }, { roll_number: 2, ends_before: '2026-12-02' }),
+          ),
       ],
       accept: [
         async () => {
@@ -420,11 +495,7 @@ const UNIQUES = {
     },
     uq_student_enrolments_open_student_id: {
       refuse: [
-        () =>
-          f.enrolment(x.school, x.studentId, x.sectionId, {
-            roll_number: 2,
-            starts_on: '2026-12-01',
-          }),
+        () => withoutTriggers((place) => place({}, { roll_number: 2, starts_on: '2026-12-01' })),
       ],
       accept: [
         async () => {
@@ -502,7 +573,7 @@ const UNIQUES = {
       ],
       accept: [() => doc()],
     },
-    uq_student_documents_student_id_type_report_card_key: {
+    uq_student_documents_school_id_student_id_type_report_card_key: {
       refuse: [
         async () => {
           await doc({ student_id: x.studentId });
@@ -527,7 +598,7 @@ const UNIQUES = {
         },
       ],
     },
-    uq_student_documents_draft_id_type_report_card_key: {
+    uq_student_documents_school_id_draft_id_type_report_card_key: {
       refuse: [
         async () => {
           await doc({ draft_id: x.draftId });
@@ -889,20 +960,54 @@ const eachChange = (id, table, row) =>
       async () =>
         set(table, await id(), { [column]: value }),
   );
+// Another placement of the student who already has one from 2026-04-01 without an end.
+const line = (row) => f.enrolment(x.school, x.studentId, x.sectionId, { roll_number: 2, ...row });
 const cancelledBySame = async () => ({
   cancelled_at: NOW,
   cancelled_by_user_id: await sameUser(),
 });
 
 const TRIGGERS = {
-  grades: { trg_grades_school_id_immutable: moveSchool('grades', () => x.gradeId) },
-  sections: { trg_sections_school_id_immutable: moveSchool('sections', () => x.sectionId) },
+  grades: {
+    trg_grades_identity_immutable: {
+      refuse: [
+        async () => set('grades', x.gradeId, { school_id: (await f.school()).id }),
+        () => set('grades', x.gradeId, { level: 'grade_8' }),
+      ],
+      accept: [() => set('grades', x.gradeId, { school_id: x.school.id, level: 'grade_7' })],
+    },
+  },
+  sections: {
+    trg_sections_identity_immutable: {
+      refuse: [
+        async () => set('sections', x.sectionId, { school_id: (await f.school()).id }),
+        async () => set('sections', x.sectionId, { grade_id: await f.grade(x.school, 'kg1') }),
+        () => set('sections', x.sectionId, { academic_session_id: x.school.nextSessionId }),
+        // Also when nothing hangs on it yet.
+        async () => set('sections', await section(), { grade_id: await f.grade(x.school, 'kg1') }),
+      ],
+      accept: [
+        async () =>
+          set('sections', x.sectionId, {
+            name: 'Q',
+            capacity: 10,
+            class_teacher_user_id: await sameUser(),
+          }),
+      ],
+    },
+  },
   parents: {
     trg_parents_school_id_immutable: moveSchool('parents', () => x.parentId),
     trg_parents_mobile_in_use: {
       refuse: [() => set('parents', x.parentId, { mobile: null })],
       accept: [
         async () => set('parents', await parent(), { mobile: null }),
+        // Linked to a student, but without app access.
+        async () => {
+          const id = await parent();
+          await f.guardian(x.school, x.studentId, id);
+          await set('parents', id, { mobile: null });
+        },
         () => set('parents', x.parentId, { mobile: '+919800000993' }),
       ],
     },
@@ -967,6 +1072,46 @@ const TRIGGERS = {
     trg_student_enrolments_capacity: {
       refuse: [() => enrolment({ roll_number: 4 }), () => enrolment({ roll_number: 61 })],
       accept: [() => enrolment({ roll_number: 3 })],
+    },
+    trg_student_enrolments_no_overlap_insert: {
+      refuse: [
+        () => line({ starts_on: '2026-12-01' }), // the existing one has no end
+        () => line({ starts_on: '2026-03-01', ends_before: '2026-04-02' }), // one day too long
+        () => line({ starts_on: '2026-03-01' }),
+        async () => {
+          await set('student_enrolments', x.enrolmentId, { ends_before: '2026-12-01' });
+          await line({ starts_on: '2026-11-30', ends_before: '2027-01-01' });
+        },
+        async () => {
+          await set('student_enrolments', x.enrolmentId, { ends_before: '2026-12-01' });
+          await line({ starts_on: '2026-06-01', ends_before: '2026-07-01' }); // inside it
+        },
+      ],
+      accept: [
+        async () => {
+          await set('student_enrolments', x.enrolmentId, { ends_before: '2026-12-01' });
+          await line({ starts_on: '2026-12-01' });
+        },
+        () => line({ starts_on: '2026-03-01', ends_before: '2026-04-01' }),
+        () => enrolment({ roll_number: 2 }), // another student on the same days
+      ],
+    },
+    trg_student_enrolments_no_overlap_update: {
+      refuse: [null, '2026-12-02', '2027-02-01'].map((endsBefore) => async () => {
+        await set('student_enrolments', x.enrolmentId, { ends_before: '2026-12-01' });
+        await line({ starts_on: '2026-12-01' });
+        await set('student_enrolments', x.enrolmentId, { ends_before: endsBefore });
+      }),
+      accept: [
+        async () => {
+          await set('student_enrolments', x.enrolmentId, { ends_before: '2026-12-01' });
+          const id = await line({ starts_on: '2026-12-01' });
+          await set('student_enrolments', x.enrolmentId, { ends_before: '2026-11-01' });
+          await set('student_enrolments', x.enrolmentId, { is_seat_held: 0 });
+          await remove('student_enrolments', id); // undo: first the waiting one, then the date
+          await set('student_enrolments', x.enrolmentId, { ends_before: null });
+        },
+      ],
     },
     trg_student_enrolments_placed_by_same_school: {
       refuse: [async () => enrolment({ roll_number: 2, placed_by_user_id: await otherUser() })],
@@ -1124,6 +1269,16 @@ const TRIGGERS = {
           set('student_documents', await doc({ student_id: x.studentId, verified_at: NOW }), {
             verified_at: null,
           }),
+        async () =>
+          set(
+            'student_documents',
+            await doc({
+              student_id: x.studentId,
+              verified_at: NOW,
+              verified_by_user_id: await sameUser(),
+            }),
+            { verified_by_user_id: await sameUser() },
+          ),
       ],
       accept: [
         async () => set('student_documents', await doc(), { draft_id: x.draftId }),
@@ -1150,18 +1305,32 @@ const TRIGGERS = {
         async () => set('student_imports', await job(), { created_by_user_id: await sameUser() }),
       ],
       accept: [
-        async () => set('student_imports', await job(), { status: 'checked', total_rows: 10 }),
+        async () =>
+          set('student_imports', await job(), {
+            status: 'checked',
+            checked_at: NOW,
+            total_rows: 10,
+          }),
       ],
     },
   },
   school_counters: {
     trg_school_counters_never_back: {
-      refuse: ['last_number = 4', 'year = 2027', "counter = 'transfer_certificate'"].map(
-        (change) => async () => {
+      refuse: [
+        ...['last_number = 4', 'year = 2027', "counter = 'transfer_certificate'"].map(
+          (change) => async () => {
+            await counter();
+            await q(`UPDATE school_counters SET ${change} WHERE school_id = ?`, [x.school.id]);
+          },
+        ),
+        async () => {
           await counter();
-          await q(`UPDATE school_counters SET ${change} WHERE school_id = ?`, [x.school.id]);
+          await q('UPDATE school_counters SET school_id = ? WHERE school_id = ?', [
+            (await f.school()).id,
+            x.school.id,
+          ]);
         },
-      ),
+      ],
       accept: [
         async () => {
           await counter();

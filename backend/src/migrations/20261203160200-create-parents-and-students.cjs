@@ -4,10 +4,13 @@
 // (docs/modules/students/db.md, DEC-006, DEC-007).
 
 const {
+  MOBILE,
   buildSchema,
   changes,
   cleanName,
   dropTables,
+  filledIn,
+  hasFormat,
   otherSchoolAccount,
 } = require('./lib/schemaKit.cjs');
 
@@ -76,7 +79,7 @@ module.exports = {
         'parents',
         'chk_parents_mobile_format',
         ['mobile'],
-        "REGEXP_LIKE(mobile, '^[+]91[6-9][0-9]{9}$')",
+        hasFormat('mobile', MOBILE),
       );
       await kit.check(
         'parents',
@@ -90,6 +93,9 @@ module.exports = {
         ['email'],
         'CHAR_LENGTH(email) = LENGTH(email)',
       );
+      for (const column of ['occupation', 'address']) {
+        await kit.check('parents', `chk_parents_${column}`, [column], filledIn(column));
+      }
       await kit.trigger(
         'trg_parents_school_id_immutable',
         'BEFORE UPDATE',
@@ -167,13 +173,13 @@ module.exports = {
         'students',
         'chk_students_admission_number',
         ['admission_number'],
-        "REGEXP_LIKE(admission_number, '^[A-Z]{2,10}-[0-9]{4}-[0-9]{4}$', 'c')",
+        hasFormat('admission_number', '[A-Z]{2,10}-[0-9]{4}-[0-9]{4}'),
       );
       await kit.check(
         'students',
         'chk_students_nationality',
         ['nationality'],
-        "REGEXP_LIKE(nationality, '^[A-Z]{2}$', 'c')",
+        hasFormat('nationality', '[A-Z]{2}'),
       );
       await kit.check(
         'students',
@@ -181,6 +187,9 @@ module.exports = {
         ['admission_date', 'date_of_birth'],
         'admission_date > date_of_birth',
       );
+      for (const column of ['previous_school', 'medical_note']) {
+        await kit.check('students', `chk_students_${column}`, [column], filledIn(column));
+      }
       await kit.trigger(
         'trg_students_identity_immutable',
         'BEFORE UPDATE',
@@ -304,6 +313,8 @@ module.exports = {
           primaryKey: true,
         },
         year: { type: DataTypes.SMALLINT.UNSIGNED, allowNull: false, primaryKey: true },
+        // 0 = the row is there, but no number was given yet. It is made before the transaction that
+        // takes the first number, so that nobody waits for an insert that may be rolled back.
         last_number: { type: DataTypes.SMALLINT.UNSIGNED, allowNull: false },
         created_at: kit.createdAt(),
         updated_at: kit.updatedAt(),
@@ -320,7 +331,7 @@ module.exports = {
         'school_counters',
         'chk_school_counters_last_number',
         ['last_number'],
-        'last_number BETWEEN 1 AND 9999',
+        'last_number BETWEEN 0 AND 9999',
       );
       await kit.trigger(
         'trg_school_counters_never_back',

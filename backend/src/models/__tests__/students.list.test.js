@@ -28,6 +28,7 @@ const LAST = ['Bose', 'Das', 'Fernandes', 'Gupta', 'Iyer', 'Khan', 'Menon', 'Nai
 
 let conn;
 let school;
+let teacherId;
 const run = (sql, params) => conn.query(sql, params);
 
 // mysql2 writes [[...], [...]] as a multi-row VALUES list.
@@ -131,15 +132,24 @@ beforeAll(async () => {
   school = await fill(f);
   await fill(f);
   await conn.commit();
+  [[{ teacherId }]] = await run(
+    'SELECT class_teacher_user_id AS teacherId FROM sections WHERE school_id = ? ORDER BY id DESC LIMIT 1',
+    [school.id],
+  );
   await run(
     'ANALYZE TABLE students, student_enrolments, student_guardians, student_transfers, parents, sections, grades',
   );
 }, TIMEOUT);
 afterAll(async () => {
-  await conn.beginTransaction();
-  await deleteTestSchools(run);
-  await conn.commit();
-  await conn.end();
+  if (!conn) return;
+  try {
+    await conn.rollback(); // of a set-up that failed half-way
+    await conn.beginTransaction();
+    await deleteTestSchools(run);
+    await conn.commit();
+  } finally {
+    conn.destroy(); // also after a failure, or Jest never exits
+  }
 }, TIMEOUT);
 
 // Server time of a statement in ms: the end of the outermost step, the best of 3 warm runs.
@@ -164,6 +174,7 @@ describe('student list with 5,000 students in one school', () => {
     'name search "meera r", sorted by student': { search: 'meera r' },
     'name search with no match': { search: 'zzz' },
     'admission number search "0347"': { search: '0347' },
+    'own section of a class teacher': { teacherId: () => teacherId },
     'count of all': { count: true },
     'count of the name search "meera r"': { count: true, search: 'meera r' },
   };
@@ -172,7 +183,12 @@ describe('student list with 5,000 students in one school', () => {
     'STU-TC-090 every sort, the searches and the count answer in under one second',
     async () => {
       for (const [what, options] of Object.entries(QUERIES)) {
-        const query = studentListQuery({ schoolId: school.id, today: TODAY, ...options });
+        const query = studentListQuery({
+          schoolId: school.id,
+          today: TODAY,
+          ...options,
+          teacherId: options.teacherId?.(),
+        });
         const { ms, plan } = await measure(query);
         if (process.env.TEST_REPORT) process.stdout.write(`[report] list, ${what}: ${ms} ms\n`);
         if (process.env.TEST_REPORT === 'plan') process.stdout.write(`${plan}\n`);
@@ -207,6 +223,11 @@ describe('student list with 5,000 students in one school', () => {
       const jose = await list({ search: 'jose' });
       expect(jose).toHaveLength(25);
       expect(jose.every((r) => r.full_name.startsWith('José'))).toBe(true);
+      // A class teacher sees the own section, all of it and nothing else.
+      const own40 = await list({ teacherId, page: 1 });
+      const own15 = await list({ teacherId, page: 2 });
+      expect(new Set([...own40, ...own15].map((r) => r.id)).size).toBe(PER_SECTION);
+      expect(new Set([...own40, ...own15].map((r) => `${r.level} ${r.section_name}`)).size).toBe(1);
       expect(await list({ search: '%' })).toEqual([]);
       expect(await list({ search: '_' })).toEqual([]);
     },

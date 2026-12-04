@@ -42,14 +42,19 @@ async function deleteStudentsData(run, schoolIds) {
   return files;
 }
 
-/** Where a student file is kept: UPLOAD_DIR/students/<storage key>.<extension>, never public. */
-const studentFilePath = ({ storageKey, extension }) =>
-  path.resolve(
-    backendRoot,
-    process.env.UPLOAD_DIR || 'uploads',
-    'students',
-    `${storageKey}.${extension}`,
-  );
+/**
+ * Where a student file is kept: UPLOAD_DIR/students/<storage key>.<extension>, never public. Refuses a
+ * key or extension that would lead out of that folder.
+ */
+const studentFilePath = ({ storageKey, extension }) => {
+  const folder = path.resolve(backendRoot, process.env.UPLOAD_DIR || 'uploads', 'students');
+  const file = path.resolve(folder, `${storageKey}.${extension}`);
+  const isUuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(storageKey);
+  if (!isUuid || !/^(pdf|jpg|png|csv)$/.test(extension) || path.dirname(file) !== folder) {
+    throw new Error('A student file has a storage key or extension that is not allowed.');
+  }
+  return file;
+};
 
 async function deleteStudentFiles(files) {
   for (const file of files) await fs.rm(studentFilePath(file), { force: true });

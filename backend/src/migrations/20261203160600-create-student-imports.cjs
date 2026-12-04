@@ -3,10 +3,12 @@
 // students module, 7 of 7: student_imports and student_import_errors (docs/modules/students/db.md).
 
 const {
+  UUID,
   asciiChar,
   buildSchema,
   changes,
   dropTables,
+  hasFormat,
   otherSchoolAccount,
 } = require('./lib/schemaKit.cjs');
 
@@ -73,6 +75,19 @@ module.exports = {
         'chk_student_imports_finished',
         ['status', 'finished_at'],
         "(status IN ('finished', 'failed')) = (finished_at IS NOT NULL)",
+      );
+      // An import can fail before the check has ended.
+      await kit.check(
+        'student_imports',
+        'chk_student_imports_checked',
+        ['status', 'checked_at'],
+        "status IN ('checking', 'failed') OR checked_at IS NOT NULL",
+      );
+      await kit.check(
+        'student_imports',
+        'chk_student_imports_storage_key',
+        ['storage_key'],
+        hasFormat('storage_key', UUID),
       );
       await kit.check(
         'student_imports',

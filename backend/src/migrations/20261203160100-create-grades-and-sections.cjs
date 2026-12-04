@@ -3,7 +3,7 @@
 // students module, 2 of 7: grades and sections (docs/modules/students/db.md, DEC-006). The Classes &
 // sections module owns them later and changes them only through its own migrations.
 
-const { buildSchema, changes, dropTables } = require('./lib/schemaKit.cjs');
+const { buildSchema, changes, dropTables, hasFormat } = require('./lib/schemaKit.cjs');
 
 // In school order: MySQL sorts an ENUM by position.
 const GRADE_LEVELS = [
@@ -48,11 +48,11 @@ module.exports = {
         'RESTRICT',
       );
       await kit.trigger(
-        'trg_grades_school_id_immutable',
+        'trg_grades_identity_immutable',
         'BEFORE UPDATE',
         'grades',
-        changes('school_id'),
-        'a grade cannot change school',
+        changes('school_id', 'level'),
+        'a grade never changes school or level',
       );
 
       // ---------- sections ----------
@@ -103,24 +103,20 @@ module.exports = {
         'class_teacher_user_id',
         'users',
       );
-      await kit.check(
-        'sections',
-        'chk_sections_name',
-        ['name'],
-        "REGEXP_LIKE(name, '^[A-Z]$', 'c')",
-      );
+      await kit.check('sections', 'chk_sections_name', ['name'], hasFormat('name', '[A-Z]'));
       await kit.check(
         'sections',
         'chk_sections_capacity',
         ['capacity'],
         'capacity BETWEEN 1 AND 60',
       );
+      // Students, drafts and numbers hang on it: another grade or session is another section.
       await kit.trigger(
-        'trg_sections_school_id_immutable',
+        'trg_sections_identity_immutable',
         'BEFORE UPDATE',
         'sections',
-        changes('school_id'),
-        'a section cannot change school',
+        changes('school_id', 'grade_id', 'academic_session_id'),
+        'a section never changes school, grade or session',
       );
     }),
 

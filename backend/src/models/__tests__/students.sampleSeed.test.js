@@ -13,6 +13,7 @@ import { makeFixtures, sequelizeRun } from '../../test/studentsFixtures.js';
 const require = createRequire(import.meta.url);
 const authSample = require('../../seeders/sample/20261130130002-auth-dev-sample.cjs');
 const sample = require('../../seeders/sample/20261203170000-students-dev-sample.cjs');
+const { studentFilePath } = require('../../seeders/helpers/deleteStudentsData.cjs');
 const reference = require('../../seeders/20261130130001-auth-roles-permissions.cjs');
 
 const STUDENT_TABLES = [
@@ -78,12 +79,26 @@ const one = async (sql, params) => {
   return Number(Object.values(row)[0]);
 };
 
+const EVERY_STATE =
+  'every state: full section, one free seat, waiting change, leaving, left, cancelled, imported';
+
 describe('students sample data', () => {
-  it('STU-TC-092 shows every state: full section, one free seat, waiting change, leaving, left, cancelled, imported', async () => {
+  const expectEveryState = async () => {
     const [[school]] = await q('SELECT id, UTC_TIMESTAMP() AS now FROM schools WHERE slug = ?', [
       SLUGS[0],
     ]);
-    const today = dateInZone(school.now, 'Asia/Kolkata');
+    const [[session]] = await q(
+      'SELECT starts_on, ends_on FROM academic_sessions WHERE school_id = ? AND is_current = 1',
+      [school.id],
+    );
+    // The day the seeder counted from: the real one, kept inside the sample session.
+    const today = sample.sampleDay(dateInZone(school.now, 'Asia/Kolkata'), session);
+    const outside = await one(
+      `SELECT COUNT(*) FROM student_transfers
+       WHERE school_id = ? AND last_day NOT BETWEEN ? AND ?`,
+      [school.id, session.starts_on, session.ends_on],
+    );
+    expect(outside).toBe(0);
     const [seats] = await q(
       `SELECT CONCAT(g.level, ' ', s.name) AS name, s.capacity - COUNT(e.id) AS free
        FROM sections s JOIN grades g ON g.id = s.grade_id
@@ -145,7 +160,23 @@ describe('students sample data', () => {
         'Aarav Sharma',
       ]),
     ).toBeGreaterThanOrEqual(2);
-  });
+  };
+
+  it(`STU-TC-092 shows ${EVERY_STATE}`, expectEveryState);
+
+  it.each(['2026-04-02', '2027-03-20', '2027-04-01', '2031-01-01'])(
+    `STU-TC-122 seeded on %s it also shows ${EVERY_STATE}`,
+    async (day) => {
+      await sample.down(queryInterface);
+      await q('SET timestamp = UNIX_TIMESTAMP(?)', [`${day} 08:00:00`]);
+      try {
+        await sample.up(queryInterface);
+        await expectEveryState();
+      } finally {
+        await q('SET timestamp = DEFAULT');
+      }
+    },
+  );
 
   it('STU-TC-093 the undo removes everything of the sample schools, also what was added by hand, and the auth undo works after it', async () => {
     const [[school]] = await q('SELECT id, code FROM schools WHERE slug = ?', [SLUGS[0]]);
@@ -182,6 +213,31 @@ describe('students sample data', () => {
     await f.student(byHand);
     await authSample.down(queryInterface);
     expect(await one('SELECT COUNT(*) FROM schools WHERE slug = ?', [SLUGS[0]])).toBe(0);
+  });
+
+  it('STU-TC-123 a file path stays in the folder of the student files: only a UUID and a known extension', () => {
+    const storageKey = '11111111-1111-4111-8111-111111111111';
+    const folder = path.join(uploads, 'students');
+    for (const extension of ['pdf', 'jpg', 'png', 'csv']) {
+      expect(studentFilePath({ storageKey, extension })).toBe(
+        path.join(folder, `${storageKey}.${extension}`),
+      );
+    }
+    for (const [key, extension] of [
+      ['../../secret', 'pdf'],
+      ['..\\..\\secret', 'pdf'],
+      ['/etc/passwd', 'pdf'],
+      [`${storageKey}/../x`, 'pdf'],
+      [`${storageKey}\n`, 'pdf'],
+      [storageKey.replace('4111', 'ABCD'), 'pdf'],
+      ['', 'pdf'],
+      [undefined, 'pdf'],
+      [storageKey, 'exe'],
+      [storageKey, '/../../x.pdf'],
+      [storageKey, ''],
+    ]) {
+      expect(() => studentFilePath({ storageKey: key, extension })).toThrow(/not allowed/);
+    }
   });
 
   it('STU-TC-094 the seeder and its undo refuse a database that is not the test or the named one, and production', async () => {

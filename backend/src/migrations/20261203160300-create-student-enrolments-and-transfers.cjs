@@ -3,7 +3,21 @@
 // students module, 4 of 7: student_enrolments (placements, roll numbers, waiting class changes) and
 // student_transfers (docs/modules/students/db.md, DEC-007).
 
-const { buildSchema, changes, dropTables, otherSchoolAccount } = require('./lib/schemaKit.cjs');
+const {
+  buildSchema,
+  changes,
+  dropTables,
+  filledIn,
+  hasFormat,
+  otherSchoolAccount,
+} = require('./lib/schemaKit.cjs');
+
+// Trigger condition: another placement of the student covers one of the same days.
+const overlaps = (otherThan = '') => `EXISTS (
+  SELECT 1 FROM student_enrolments o
+  WHERE o.school_id = NEW.school_id AND o.student_id = NEW.student_id ${otherThan}
+    AND (NEW.ends_before IS NULL OR o.starts_on < NEW.ends_before)
+    AND (o.ends_before IS NULL OR o.ends_before > NEW.starts_on))`;
 
 module.exports = {
   up: (queryInterface, Sequelize) =>
@@ -98,6 +112,23 @@ module.exports = {
         otherSchoolAccount('placed_by_user_id'),
         'the account must belong to the same school',
       );
+      // A student is in one class on each day. A trigger that reads its own table takes shared locks, so
+      // it waits for another transaction that writes placements of the same student. It can still miss
+      // one that starts in the same moment: every writer locks the student first.
+      await kit.trigger(
+        'trg_student_enrolments_no_overlap_insert',
+        'BEFORE INSERT',
+        'student_enrolments',
+        overlaps(),
+        'two placements of a student never overlap',
+      );
+      await kit.trigger(
+        'trg_student_enrolments_no_overlap_update',
+        'BEFORE UPDATE',
+        'student_enrolments',
+        `${changes('ends_before')} AND ${overlaps('AND o.id <> OLD.id')}`,
+        'two placements of a student never overlap',
+      );
       // Only the end date may change, and a held seat may be released. Never held again.
       await kit.trigger(
         'trg_student_enrolments_placement_immutable',
@@ -167,13 +198,19 @@ module.exports = {
         'student_transfers',
         'chk_student_transfers_tc_number',
         ['tc_number'],
-        "REGEXP_LIKE(tc_number, '^TC-[0-9]{4}-[0-9]{4}$', 'c')",
+        hasFormat('tc_number', 'TC-[0-9]{4}-[0-9]{4}'),
       );
       await kit.check(
         'student_transfers',
         'chk_student_transfers_tc_year',
         ['tc_number', 'last_day'],
         'CAST(SUBSTRING(tc_number, 4, 4) AS UNSIGNED) = YEAR(last_day)',
+      );
+      await kit.check(
+        'student_transfers',
+        'chk_student_transfers_new_school',
+        ['new_school'],
+        filledIn('new_school'),
       );
       // cancelled_by is ON DELETE SET NULL, so "only with cancelled_at" cannot be a CHECK.
       for (const [suffix, timing] of [

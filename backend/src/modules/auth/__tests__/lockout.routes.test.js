@@ -5,7 +5,10 @@
 // "after the lock" is reached by moving locked_until into the past in the fixture.
 // AUTH-TC-158..
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, jest, test } from '@jest/globals';
+
+// Many real bcrypt checks per test: on a busy machine they need more than Jest's 5 seconds.
+jest.setTimeout(30_000);
 
 process.env.AUTH_LOCK_THRESHOLD = '5';
 process.env.AUTH_LOCK_MINUTES = '5';

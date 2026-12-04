@@ -6,7 +6,8 @@
 // finished import. A second small school shows that schools are separate. All names, emails
 // (reserved .example domain), mobiles and files are made up.
 //
-// Dates are counted from the day the seeder runs, so a planned change stays in the future.
+// Dates are counted from the day the seeder runs, so a planned change stays in the future. They stay
+// inside the sample session (2026–2027): from March 2027 on they are counted from its last weeks.
 // Design: docs/modules/students/db.md, "Sample data".
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
@@ -137,10 +138,20 @@ const dateInZone = (instant, timeZone) => {
 const addDays = (date, days) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
+// The day the sample data is counted from. The students came 60 days before it, and the last planned
+// date is 30 days after it.
+const sampleDay = (today, session) => {
+  const first = addDays(session.starts_on, 60);
+  const last = addDays(session.ends_on, -30);
+  if (today < first) return first;
+  return today > last ? last : today;
+};
+
 // run(sql, params) -> [rows], and insert(table, row) -> id, inside one transaction.
-const writer = (sequelize, transaction) => {
+const writer = (sequelize, transaction, cleaned = (name) => name) => {
   const run = (sql, replacements) => sequelize.query(sql, { replacements, transaction });
-  const insert = async (table, row) => {
+  const insert = async (table, values) => {
+    const row = values.full_name ? { ...values, full_name: cleaned(values.full_name) } : values;
     const columns = Object.keys(row);
     const [id] = await run(
       `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
@@ -358,12 +369,13 @@ async function seedImport({ insert }, { schoolId, by, sessions }) {
     created_by_user_id: by,
     file_name: 'sample-students.csv',
     status: 'finished',
-    total_rows: imported + 2,
+    total_rows: imported + 2, // the rows of the file without its header line
     processed_rows: imported + 2,
     imported_rows: imported,
     checked_at: new Date(),
     finished_at: new Date(),
   });
+  // The line in the file: the headers are line 1, the imported students lines 2 to 13.
   for (const [row, name, column, value, message] of [
     [14, 'Esha Verma', 'parent_mobile', '12345', 'Sample error: the mobile number is not valid.'],
     [15, 'Om Verma', 'section', 'G', 'Sample error: this section does not exist.'],
@@ -464,6 +476,7 @@ async function seedSecondSchool(db, passwordHash, session, started) {
 }
 
 module.exports = {
+  sampleDay,
   SECOND_SCHOOL,
   SECTIONS,
   STUDENTS,
@@ -471,10 +484,16 @@ module.exports = {
   async up(queryInterface) {
     const q = queryInterface.sequelize;
     authSample.assertSampleTarget(q.config.database);
+    // The one rule for names (STU-BR-91), also here: shared/ is an ES module.
+    const { cleanName, isAcceptableName } = await import('@real-estate/shared');
+    const cleaned = (name) => {
+      if (!isAcceptableName(cleanName(name))) throw new Error(`Sample name refused: ${name}`);
+      return cleanName(name);
+    };
     let files = [];
     try {
       await q.transaction(async (transaction) => {
-        const db = writer(q, transaction);
+        const db = writer(q, transaction, cleaned);
         const { run, insert } = db;
         const [[school]] = await run(
           'SELECT id, code, time_zone AS timeZone, UTC_TIMESTAMP() AS now FROM schools WHERE slug = ?',
@@ -500,7 +519,7 @@ module.exports = {
            WHERE school_id = ? AND is_current = 1`,
           [school.id],
         );
-        const today = dateInZone(new Date(school.now), school.timeZone);
+        const today = sampleDay(dateInZone(new Date(school.now), school.timeZone), current);
         const sessions = {
           current,
           next: {

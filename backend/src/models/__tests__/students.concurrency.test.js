@@ -8,6 +8,7 @@ import {
   attachUpload,
   cancelTransfer,
   changeClass,
+  clearParentMobile,
   confirmTransfer,
   editStudent,
   giveNumber,
@@ -32,26 +33,39 @@ const PEOPLE = 10;
 const ROUNDS = 20;
 const TIMEOUT = 300_000;
 
+// The day of every race, inside the current session of the test schools (2026–2027): the tests must not
+// depend on the day they run. Where the time itself matters, a test has a clock of its own.
+const TODAY = '2026-12-03';
+const clock = () => new Date(`${TODAY}T06:00:00Z`);
+
 let admin;
 let f;
-let people;
+const people = [];
 beforeAll(async () => {
   admin = await connect();
   await deleteTestSchools((sql, params) => admin.query(sql, params));
   await admin.query('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');
   await admin.query('SET autocommit = 0');
   f = makeFixtures((sql, params) => admin.query(sql, params));
-  people = await Promise.all(Array.from({ length: PEOPLE }, connect));
+  while (people.length < PEOPLE) people.push(await connect());
   // Ten connections of the server, not one shared ten times.
   const ids = await Promise.all(
     people.map(async (c) => (await c.query('SELECT CONNECTION_ID() id'))[0][0].id),
   );
   expect(new Set(ids).size).toBe(PEOPLE);
 }, TIMEOUT);
+// Also after a failure: first the people, because an open transaction of theirs would block the
+// clean-up, and the last connection is closed whatever happens. Otherwise Jest never exits.
 afterAll(async () => {
-  await deleteTestSchools((sql, params) => admin.query(sql, params));
-  await commitSetUp();
-  await Promise.all([admin, ...people].map((c) => c.end()));
+  for (const conn of people) conn.destroy();
+  if (!admin) return;
+  try {
+    await admin.rollback();
+    await deleteTestSchools((sql, params) => admin.query(sql, params));
+    await commitSetUp();
+  } finally {
+    admin.destroy();
+  }
 }, TIMEOUT);
 
 // The set-up is written in one open transaction (much faster) and committed before a race starts.
@@ -62,20 +76,68 @@ const report = (text) => {
   if (process.env.TEST_REPORT) process.stdout.write(`[report] ${text}\n`);
 };
 
-// Starts every action in the same tick, each on its own connection, and waits for all of them.
-// A refusal is a result. Anything else (a deadlock after the retry, a raw MySQL error) fails the test.
+// Waits for every action, also when one fails, and only then reports the first error: an action that is
+// still running would disturb the next test.
+const all = async (promises) => {
+  const settled = await Promise.allSettled(promises);
+  const failed = settled.find((one) => one.status === 'rejected');
+  if (failed) throw failed.reason;
+  return settled.map((one) => one.value);
+};
+// A refusal is a result. Anything else (a raw MySQL error, also a deadlock) fails the test.
+const outcomeOf = async (promise) => {
+  try {
+    return { ok: await promise };
+  } catch (error) {
+    if (error instanceof Refused) return { refused: error.code, details: error.details };
+    throw error;
+  }
+};
+// Starts every action in the same tick, each on its own connection.
 const together = async (actions) => {
   await commitSetUp();
-  return Promise.all(
-    actions.map(async (action, i) => {
-      try {
-        return { ok: await action(people[i]) };
-      } catch (error) {
-        if (error instanceof Refused) return { refused: error.code, details: error.details };
-        throw error;
+  return all(actions.map((action, i) => outcomeOf(action(people[i]))));
+};
+
+// Waits until a connection waits for a lock. (innodb_trx would be simpler, but MySQL does not refresh it
+// while somebody reads it all the time.)
+const waitsForLock = async (conn) => {
+  for (let i = 0; i < 1000; i += 1) {
+    const [waiting] = await admin.query(
+      `SELECT 1 FROM performance_schema.data_lock_waits w
+       JOIN performance_schema.threads t ON t.THREAD_ID = w.REQUESTING_THREAD_ID
+       WHERE t.PROCESSLIST_ID = ?`,
+      [conn.threadId],
+    );
+    if (waiting.length > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  throw new Error('the connection never waited for a lock');
+};
+/**
+ * Two actions in a forced order: the first one does everything but its commit, then the second one starts,
+ * and only when that one waits for a lock the first one commits.
+ */
+const inThisOrder = async (first, second) => {
+  await commitSetUp();
+  let later;
+  const holding = new Proxy(people[0], {
+    get(conn, name) {
+      if (name !== 'commit') {
+        return typeof conn[name] === 'function' ? conn[name].bind(conn) : conn[name];
       }
-    }),
-  );
+      return async () => {
+        later = Promise.allSettled([outcomeOf(second(people[1]))]);
+        await waitsForLock(people[1]);
+        await conn.commit();
+      };
+    },
+  });
+  const one = await outcomeOf(first(holding));
+  expect(one.refused).toBeUndefined();
+  const [two] = await later;
+  if (two.reason) throw two.reason;
+  return [one, two.value];
 };
 const succeeded = (results) => results.filter((r) => !r.refused);
 const refusals = (results) => results.flatMap((r) => (r.refused ? [r.refused] : [])).sort();
@@ -160,6 +222,7 @@ describe('students: ten people register into a section with 3 free seats', () =>
               register(conn, {
                 schoolId: school.id,
                 userId: school.userId,
+                clock,
                 sectionId,
                 ...newChild(i),
               }),
@@ -194,24 +257,34 @@ describe('students: ten people register into a section with 3 free seats', () =>
     TIMEOUT,
   );
 
-  // No lock, no transaction, no check: only what MySQL itself refuses.
+  // No lock, no transaction, no check, the default isolation: only what MySQL itself refuses.
+  let deadlocks = 0;
   const bareInserts = async (school, sectionId, rollsOf) => {
     const students = [];
     for (let i = 0; i < PEOPLE; i += 1) students.push(await f.student(school));
     const errors = [];
     await commitSetUp();
-    await Promise.all(
+    await all(
       people.map(async (conn, i) => {
-        for (const roll of rollsOf(i)) {
+        const rolls = rollsOf(i);
+        for (let at = 0; at < rolls.length;) {
           try {
             await conn.query(
               `INSERT INTO student_enrolments (school_id, student_id, section_id, roll_number, starts_on)
                VALUES (?, ?, ?, ?, '2026-12-03')`,
-              [school.id, students[i], sectionId, roll],
+              [school.id, students[i], sectionId, rolls[at]],
             );
             return;
           } catch (error) {
-            errors.push(error.sqlMessage);
+            // A deadlock says nothing about the number: the same one again. With MySQL's default
+            // isolation there are many, because the overlap trigger then also locks gaps between
+            // students. The protocol uses READ COMMITTED, which has none.
+            if (error.errno === 1213) {
+              deadlocks += 1;
+            } else {
+              errors.push(error.sqlMessage);
+              at += 1;
+            }
           }
         }
       }),
@@ -223,7 +296,7 @@ describe('students: ten people register into a section with 3 free seats', () =>
     );
     return { held: held.map((r) => r.roll), errors };
   };
-  const refusedByDb = /held_roll_number|trg_student_enrolments_capacity|Deadlock found/;
+  const refusedByDb = /held_roll_number|trg_student_enrolments_capacity/;
 
   it(
     `STU-TC-058 without any lock or check, each with a roll number of their own: never more than 3 (${ROUNDS} rounds)`,
@@ -236,7 +309,7 @@ describe('students: ten people register into a section with 3 free seats', () =>
         for (const message of errors) expect(message).toMatch(refusedByDb);
       }
       report(
-        `10 people, 3 seats, no lock, own roll numbers: ${ROUNDS} rounds, always 3 seats given`,
+        `10 people, 3 seats, no lock, own roll numbers: ${ROUNDS} rounds, always 3 seats given (deadlocks repeated so far: ${deadlocks})`,
       );
     },
     TIMEOUT,
@@ -253,24 +326,23 @@ describe('students: ten people register into a section with 3 free seats', () =>
         for (const message of errors) expect(message).toMatch(refusedByDb);
       }
       report(
-        `10 people, 3 seats, no lock, same roll number: ${ROUNDS} rounds, always 1 seat given`,
+        `10 people, 3 seats, no lock, same roll number: ${ROUNDS} rounds, always 1 seat given (deadlocks repeated so far: ${deadlocks})`,
       );
     },
     TIMEOUT,
   );
 
   it(
-    `STU-TC-060 without any lock or check, each trying every number from 1 to 70 until one works: never more than 3 (${ROUNDS} rounds)`,
+    `STU-TC-060 without any lock or check, each trying every number from 1 to 70 until one works: exactly the 3 free seats (${ROUNDS} rounds)`,
     async () => {
       for (let round = 0; round < ROUNDS; round += 1) {
         const { school, sectionId } = await nearlyFull();
         const everyNumber = Array.from({ length: 70 }, (_, i) => i + 1);
         const { held } = await bareInserts(school, sectionId, () => everyNumber);
-        expect(held.length).toBeLessThanOrEqual(5);
-        expect(held.every((roll) => roll <= 5)).toBe(true);
+        expect(held).toEqual([1, 2, 3, 4, 5]);
       }
       report(
-        `10 people, 3 seats, no lock, trying 1 to 70: ${ROUNDS} rounds, never more than 3 given`,
+        `10 people, 3 seats, no lock, trying 1 to 70: ${ROUNDS} rounds, always 3 seats given (deadlocks repeated so far: ${deadlocks})`,
       );
     },
     TIMEOUT,
@@ -285,6 +357,7 @@ describe('students: two people, one record', () => {
       const sectionId = await section(school, 'A', 60);
       for (let round = 1; round <= ROUNDS; round += 1) {
         const draftId = await f.draft(school, {
+          full_name: `Draft Child ${round}`,
           date_of_birth: '2014-03-14',
           gender: 'male',
           nationality: 'IN',
@@ -298,7 +371,7 @@ describe('students: two people, one record', () => {
           mobile: nextMobile(),
         });
         await f.document(school, { draft_id: draftId });
-        const request = { schoolId: school.id, userId: school.userId, draftId, version: 1 };
+        const request = { schoolId: school.id, userId: school.userId, clock, draftId, version: 1 };
         const results = await together([
           (conn) => registerDraft(conn, request),
           (conn) => registerDraft(conn, request),
@@ -323,50 +396,123 @@ describe('students: two people, one record', () => {
   );
 
   it(
-    `STU-TC-062 a draft is registered while someone saves or deletes it: one of them wins (${ROUNDS} rounds)`,
+    `STU-TC-062 a draft is registered while someone saves it, in both orders: the first one wins (${ROUNDS} rounds each)`,
     async () => {
       const school = await aSchool();
       const sectionId = await section(school, 'A', 60);
-      const won = { save: 0, register: 0 };
-      for (let round = 0; round < ROUNDS; round += 1) {
-        const draftId = await f.draft(school, {
-          date_of_birth: '2014-03-14',
-          gender: 'male',
-          grade_id: school.gradeId,
-          section_id: sectionId,
-        });
-        await f.draftGuardian(school, draftId, { full_name: 'A Parent', mobile: nextMobile() });
-        const request = { schoolId: school.id, userId: school.userId, draftId, version: 1 };
-        const before = await count('students', school);
-        // One of them starts a moment later, in turn, so that each gets there first sometimes.
-        const pause = (who) =>
-          new Promise((resolve) => setTimeout(resolve, round % 2 === who ? 3 : 0));
-        const [saved, registered] = await together([
-          async (conn) => {
-            await pause(0);
-            return saveDraft(conn, { ...request, fullName: 'Corrected Name' });
-          },
-          async (conn) => {
-            await pause(1);
-            return registerDraft(conn, request);
-          },
-        ]);
-        const after = await count('students', school);
-        if (registered.refused) {
-          expect([saved.refused, registered.refused, after]).toEqual([
-            undefined,
-            'record_changed',
-            before,
+      for (const first of ['save', 'register']) {
+        for (let round = 0; round < ROUNDS; round += 1) {
+          const draftId = await f.draft(school, {
+            full_name: `Draft Child ${first} ${round}`,
+            date_of_birth: '2014-03-14',
+            gender: 'male',
+            grade_id: school.gradeId,
+            section_id: sectionId,
+          });
+          await f.draftGuardian(school, draftId, { full_name: 'A Parent', mobile: nextMobile() });
+          const request = {
+            schoolId: school.id,
+            userId: school.userId,
+            clock,
+            draftId,
+            version: 1,
+          };
+          const before = await count('students', school);
+          const save = (conn) => saveDraft(conn, { ...request, fullName: 'Corrected Name' });
+          const register1 = (conn) => registerDraft(conn, request);
+          const results = await inThisOrder(
+            ...(first === 'save' ? [save, register1] : [register1, save]),
+          );
+          expect([first, results.map((one) => one.refused ?? 'done')]).toEqual([
+            first,
+            ['done', first === 'save' ? 'record_changed' : 'not_found'],
           ]);
-          won.save += 1;
-        } else {
-          expect([saved.refused, after]).toEqual(['not_found', before + 1]);
-          won.register += 1;
+          expect(await count('students', school)).toBe(before + (first === 'register' ? 1 : 0));
         }
       }
       report(
-        `save against register of one draft: save won ${won.save}, register won ${won.register}`,
+        `save against register of one draft: ${ROUNDS} rounds in each order, the first one won`,
       );
+    },
+    TIMEOUT,
+  );
+
+  it(
+    `STU-TC-103 the same registration sent twice at once, with an existing and with a new parent: one student (${ROUNDS} rounds each)`,
+    async () => {
+      const school = await aSchool();
+      const sectionId = await section(school, 'A', 60);
+      const who = { schoolId: school.id, userId: school.userId, clock };
+      let students = 0;
+      for (const kind of ['existing', 'new']) {
+        for (let round = 0; round < ROUNDS; round += 1) {
+          const parent =
+            kind === 'existing'
+              ? { parentId: await f.parent(school) }
+              : { fullName: 'Same Parent', mobile: nextMobile() };
+          const request = {
+            ...who,
+            sectionId,
+            student: { fullName: `Same Child ${kind} ${round}`, dateOfBirth: '2014-03-14' },
+            guardians: [parent],
+          };
+          const send = (conn) => register(conn, request);
+          const results = await together([send, send]);
+          students += 1;
+          expect([kind, refusals(results)]).toEqual([
+            kind,
+            [kind === 'existing' ? 'possible_duplicate' : 'mobile_in_use'],
+          ]);
+          expect(await count('students', school)).toBe(students);
+          if (kind === 'existing' && round === 0) {
+            // The warning names the student, and only who confirms exactly that one goes on.
+            const { studentId } = succeeded(results)[0].ok;
+            const { details } = results.find((one) => one.refused);
+            expect(details).toEqual({ matches: [`student ${studentId}`] });
+            const again = (confirmed) => register(people[0], { ...request, confirmed });
+            await expect(again(['student 1'])).rejects.toThrow('possible_duplicate');
+            await again(details.matches);
+            students += 1;
+          }
+        }
+      }
+      await expectSound(school);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    `STU-TC-104 two drafts of the same child and parent registered at once: one student, and a warning for the other (${ROUNDS} rounds)`,
+    async () => {
+      const school = await aSchool();
+      const sectionId = await section(school, 'A', 60);
+      const who = { schoolId: school.id, userId: school.userId, clock };
+      for (let round = 1; round <= ROUNDS; round += 1) {
+        const parentId = await f.parent(school);
+        const drafts = [];
+        for (let i = 0; i < 2; i += 1) {
+          const draftId = await f.draft(school, {
+            full_name: `Twice Saved ${round}`,
+            date_of_birth: '2014-03-14',
+            gender: 'male',
+            grade_id: school.gradeId,
+            section_id: sectionId,
+          });
+          await f.draftGuardian(school, draftId, { parent_id: parentId, relationship: 'mother' });
+          drafts.push(draftId);
+        }
+        // Each person saw the other draft in the warning and went on. Nobody saw a student.
+        const results = await together(
+          drafts.map(
+            (draftId, i) => (conn) =>
+              registerDraft(conn, { ...who, draftId, confirmed: [`draft ${drafts[1 - i]}`] }),
+          ),
+        );
+        expect(refusals(results)).toEqual(['possible_duplicate']);
+        expect(await count('students', school)).toBe(round);
+        expect(await count('student_drafts', school)).toBe(round); // the refused one is still there
+      }
+      await expectSound(school);
     },
     TIMEOUT,
   );
@@ -377,7 +523,7 @@ describe('students: two people, one record', () => {
       const school = await aSchool();
       const sectionId = await section(school, 'A', 60);
       for (let round = 1; round <= ROUNDS; round += 1) {
-        const who = { schoolId: school.id, userId: school.userId };
+        const who = { schoolId: school.id, userId: school.userId, clock };
         const draftId = await f.draft(school);
         const { studentId } = await enrolled(school, sectionId, round);
         const others = [];
@@ -427,6 +573,45 @@ describe('students: two people, one record', () => {
     TIMEOUT,
   );
 
+  it(
+    'STU-TC-105 a guardian becomes the primary contact while that mobile is cleared: never both (100 rounds)',
+    async () => {
+      const school = await aSchool();
+      const sectionId = await section(school, 'A', 60);
+      const { studentId } = await enrolled(school, sectionId, 1);
+      const who = { schoolId: school.id, userId: school.userId, clock };
+      const outcomes = { 'primary contact': 0, 'mobile cleared': 0 };
+      for (let round = 0; round < 100; round += 1) {
+        const parentId = await f.parent(school);
+        const guardianId = await f.guardian(school, studentId, parentId);
+        const [{ version }] = await rows(
+          'SELECT guardians_version AS version FROM students WHERE id = ?',
+          [studentId],
+        );
+        const primary = (conn) =>
+          makePrimaryContact(conn, { ...who, studentId, guardianId, guardiansVersion: version });
+        // The student's lock and version make this one slower: the other starts later, in turn.
+        const clear = async (conn) => {
+          await new Promise((resolve) => setTimeout(resolve, round % 6));
+          return clearParentMobile(conn, { schoolId: school.id, parentId });
+        };
+        const results = await together([primary, clear]);
+        expect(refusals(results)).toEqual(['mobile_needed']);
+        const [now] = await rows(
+          `SELECT p.mobile IS NOT NULL AS hasMobile, g.app_access_slot AS slot
+           FROM student_guardians g JOIN parents p ON p.id = g.parent_id WHERE g.id = ?`,
+          [guardianId],
+        );
+        expect(now).toEqual(
+          results[0].refused ? { hasMobile: 0, slot: null } : { hasMobile: 1, slot: 1 },
+        );
+        outcomes[results[0].refused ? 'mobile cleared' : 'primary contact'] += 1;
+      }
+      report(`primary contact against clearing the mobile: ${JSON.stringify(outcomes)}`);
+    },
+    TIMEOUT,
+  );
+
   it('STU-TC-064 the primary contact changes as in STU-BR-27, and the same version cannot be used again', async () => {
     const school = await aSchool();
     const { studentId, guardianId: first } = await enrolled(
@@ -442,6 +627,7 @@ describe('students: two people, one record', () => {
       makePrimaryContact(people[0], {
         schoolId: school.id,
         userId: school.userId,
+        clock,
         studentId,
         guardianId,
         guardiansVersion,
@@ -476,6 +662,7 @@ describe('students: two people, one record', () => {
               register(conn, {
                 schoolId: school.id,
                 userId: school.userId,
+                clock,
                 sectionId,
                 ...newChild(i, mobile),
               }),
@@ -504,7 +691,7 @@ describe('students: class changes and transfers at the same moment', () => {
   it(
     `STU-TC-066 two class changes of one student, today or later: one line of placements, one new seat (${ROUNDS} rounds each)`,
     async () => {
-      for (const startsOn of [undefined, '2030-01-15']) {
+      for (const startsOn of [undefined, '2027-01-15']) {
         for (let round = 0; round < ROUNDS; round += 1) {
           const school = await aSchool();
           const from = await section(school, 'A', 5);
@@ -516,6 +703,7 @@ describe('students: class changes and transfers at the same moment', () => {
                 changeClass(conn, {
                   schoolId: school.id,
                   userId: school.userId,
+                  clock,
                   studentId,
                   sectionId,
                   startsOn,
@@ -553,9 +741,10 @@ describe('students: class changes and transfers at the same moment', () => {
             changeClass(conn, {
               schoolId: school.id,
               userId: school.userId,
+              clock,
               studentId,
               sectionId: sections[(i + 1) % 2],
-              startsOn: '2030-01-15',
+              startsOn: '2027-01-15',
             }),
           );
         }
@@ -607,9 +796,9 @@ describe('students: class changes and transfers at the same moment', () => {
               register(conn, {
                 schoolId: school.id,
                 userId: school.userId,
+                clock,
                 sectionId: full,
                 ...newChild(round),
-                clock,
               }),
           ]);
           await midnight;
@@ -639,7 +828,7 @@ describe('students: numbers, uploads and imports at the same moment', () => {
     const school = await aSchool();
     const given = [];
     await commitSetUp();
-    await Promise.all(
+    await all(
       people.map(async (conn, i) => {
         for (let round = 0; round < 30; round += 1) {
           const number = await inTransaction(conn, async () => {
@@ -661,6 +850,113 @@ describe('students: numbers, uploads and imports at the same moment', () => {
     );
   });
 
+  it(
+    'STU-TC-106 the first number of a year from ten connections, a new counter each time, every third rolled back: no raw error, no double, no gap (300 rounds)',
+    async () => {
+      retryStats.retries = 0;
+      const school = await aSchool();
+      let given = 0;
+      for (let round = 0; round < 300; round += 1) {
+        const results = await together(
+          people.map(
+            (_, i) => (conn) =>
+              inTransaction(conn, async () => {
+                const number = await giveNumber(conn, school.id, 'admission', 2000 + round);
+                if ((i + round) % 3 === 0) throw new Refused('stopped');
+                return Number(number);
+              }),
+          ),
+        );
+        const numbers = succeeded(results).map((one) => one.ok);
+        expect(refusals(results)).toEqual(Array(PEOPLE - numbers.length).fill('stopped'));
+        expect(numbers.sort((a, b) => a - b)).toEqual(numbers.map((_, i) => i + 1));
+        given += numbers.length;
+      }
+      expect(given).toBe(2000);
+      report(
+        `first number of a year: 300 new counters, 10 connections each, 1000 rolled back, ${given} ` +
+          `numbers given, 0 raw errors; transactions repeated ${retryStats.retries}`,
+      );
+    },
+    TIMEOUT,
+  );
+
+  it(
+    `STU-TC-107 whole registrations, and whole transfers, as the first of a year: numbers 1 to 10 each time (${ROUNDS} rounds)`,
+    async () => {
+      retryStats.retries = 0;
+      const numbers = Array.from({ length: PEOPLE }, (_, i) => String(i + 1).padStart(4, '0'));
+      for (let round = 0; round < ROUNDS; round += 1) {
+        const school = await aSchool();
+        const who = { schoolId: school.id, userId: school.userId, clock };
+        // A section each, so that nobody waits for a seat and all reach the counter together.
+        const sections = [];
+        for (let i = 0; i < PEOPLE; i += 1) {
+          sections.push(await section(school, String.fromCharCode(65 + i), 5));
+        }
+        const registered = await together(
+          sections.map(
+            (sectionId, i) => (conn) => register(conn, { ...who, sectionId, ...newChild(i) }),
+          ),
+        );
+        expect(refusals(registered)).toEqual([]);
+        expect(registered.map((one) => one.ok.admissionNumber).sort()).toEqual(
+          numbers.map((n) => `${school.code}-2026-${n}`),
+        );
+        const transferred = await together(
+          registered.map(
+            ({ ok }) =>
+              (conn) =>
+                confirmTransfer(conn, {
+                  ...who,
+                  studentId: ok.studentId,
+                  lastDay: TODAY,
+                  issueTc: true,
+                }),
+          ),
+        );
+        expect(refusals(transferred)).toEqual([]);
+        expect(transferred.map((one) => one.ok.tcNumber).sort()).toEqual(
+          numbers.map((n) => `TC-2026-${n}`),
+        );
+        await expectSound(school);
+      }
+      report(
+        `first registrations and transfers of a year: ${ROUNDS} rounds of 10 and 10, transactions ` +
+          `repeated ${retryStats.retries}`,
+      );
+    },
+    TIMEOUT,
+  );
+
+  it('STU-TC-108 a deadlock or a long wait that stays is a clean refusal, after 5 attempts, and other errors are not hidden', async () => {
+    const fail = (errno) => Object.assign(new Error('from MySQL'), { errno });
+    for (const [errno, code, attempts] of [
+      [1213, 'try_again', 5],
+      [1205, 'try_again', 1],
+    ]) {
+      let tried = 0;
+      const error = await inTransaction(people[0], async () => {
+        tried += 1;
+        throw fail(errno);
+      }).catch((e) => e);
+      expect([error instanceof Refused, error.code, tried]).toEqual([true, code, attempts]);
+    }
+    await expect(
+      inTransaction(people[0], async () => {
+        throw fail(1054);
+      }),
+    ).rejects.toThrow('from MySQL');
+    // After 9999 there is no number, and the counter stays where it is.
+    const school = await aSchool();
+    await f.counter(school, { last_number: 9998 });
+    await commitSetUp();
+    const give = () =>
+      inTransaction(people[0], () => giveNumber(people[0], school.id, 'admission', 2026));
+    expect(await give()).toBe('9999');
+    await expect(give()).rejects.toThrow('numbers_used_up');
+  });
+
   it('STU-TC-070 the number of a cancelled transfer is never given again; a transfer without a TC takes none', async () => {
     const school = await aSchool();
     const sectionId = await section(school, 'A', 40);
@@ -668,17 +964,17 @@ describe('students: numbers, uploads and imports at the same moment', () => {
     for (let i = 0; i < PEOPLE; i += 1) {
       students.push((await enrolled(school, sectionId, i + 1)).studentId);
     }
-    const who = { schoolId: school.id, userId: school.userId };
+    const who = { schoolId: school.id, userId: school.userId, clock };
     const confirm = (issueTc) =>
       together(
         students.map(
           (studentId) => (conn) =>
-            confirmTransfer(conn, { ...who, studentId, lastDay: '2030-05-31', issueTc }),
+            confirmTransfer(conn, { ...who, studentId, lastDay: '2027-03-31', issueTc }),
         ),
       );
     const numbers = (results) => results.map((r) => r.ok.tcNumber).sort();
     const expected = (from) =>
-      Array.from({ length: 10 }, (_, i) => `TC-2030-${String(from + i).padStart(4, '0')}`);
+      Array.from({ length: 10 }, (_, i) => `TC-2027-${String(from + i).padStart(4, '0')}`);
     expect(numbers(await confirm(true))).toEqual(expected(1));
     expect(refusals(await confirm(true))).toEqual(Array(10).fill('transfer_exists'));
     const cancel = (studentId) => (conn) => cancelTransfer(conn, { ...who, studentId });
@@ -700,7 +996,7 @@ describe('students: numbers, uploads and imports at the same moment', () => {
   it(`STU-TC-071 one temporary upload is attached once, only by its uploader and within 24 hours (${ROUNDS} rounds)`, async () => {
     const school = await aSchool();
     const colleague = await f.user(school.id);
-    const who = { schoolId: school.id, userId: school.userId };
+    const who = { schoolId: school.id, userId: school.userId, clock };
     for (let round = 0; round < ROUNDS; round += 1) {
       const documentId = await f.document(school, { uploaded_by_user_id: school.userId });
       const drafts = [];
@@ -729,6 +1025,49 @@ describe('students: numbers, uploads and imports at the same moment', () => {
   });
 
   it(
+    'STU-TC-109 a file is attached to a draft that is registered in the same moment, in both orders: it is never lost',
+    async () => {
+      const school = await aSchool();
+      const sectionId = await section(school, 'A', 60);
+      const who = { schoolId: school.id, userId: school.userId, clock };
+      for (const first of ['attach', 'register']) {
+        const draftId = await f.draft(school, {
+          full_name: `Child with file ${first}`,
+          date_of_birth: '2014-03-14',
+          gender: 'male',
+          grade_id: school.gradeId,
+          section_id: sectionId,
+        });
+        await f.draftGuardian(school, draftId, { full_name: 'A Parent', mobile: nextMobile() });
+        const documentId = await f.document(school, { uploaded_by_user_id: school.userId });
+        const actions = {
+          attach: (conn) => attachUpload(conn, { ...who, documentId, draftId }),
+          register: (conn) => registerDraft(conn, { ...who, draftId }),
+        };
+        const [one, two] = await inThisOrder(
+          actions[first],
+          actions[first === 'attach' ? 'register' : 'attach'],
+        );
+        expect([one.refused, two.refused]).toEqual([
+          undefined,
+          first === 'attach' ? undefined : 'not_found',
+        ]);
+        const [file] = await rows(
+          'SELECT draft_id, student_id FROM student_documents WHERE id = ?',
+          [documentId],
+        );
+        // Attached first: it went to the student with the rest. Registered first: still a temporary
+        // upload, which the person can attach to the student.
+        expect(file).toEqual({
+          draft_id: null,
+          student_id: first === 'attach' ? two.ok.studentId : null,
+        });
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
     `STU-TC-072 the same file imported twice at once, and by two processes: every child once (${ROUNDS} rounds)`,
     async () => {
       for (let round = 0; round < ROUNDS; round += 1) {
@@ -752,7 +1091,13 @@ describe('students: numbers, uploads and imports at the same moment', () => {
         const run = (importId) => async (conn) => {
           const outcome = [];
           for (const [i, row] of file.entries()) {
-            const made = await importRow(conn, { importId, rowNumber: i + 1, sectionId, ...row });
+            const made = await importRow(conn, {
+              importId,
+              rowNumber: i + 1,
+              sectionId,
+              clock,
+              ...row,
+            });
             outcome.push(made ? (made.error ?? 'imported') : 'done by another process');
           }
           return outcome;
@@ -797,7 +1142,7 @@ describe('students: everything at once', () => {
       for (let i = 0; i < 18; i += 1) {
         students.push((await enrolled(school, sections[i % 3], Math.floor(i / 3) + 1)).studentId);
       }
-      const who = { schoolId: school.id, userId: school.userId };
+      const who = { schoolId: school.id, userId: school.userId, clock };
       const pick = (list) => list[Math.floor(Math.random() * list.length)];
       const actions = {
         register: async (conn, i) => {
@@ -811,21 +1156,21 @@ describe('students: everything at once', () => {
             ...who,
             studentId: pick(students),
             sectionId: pick(sections),
-            startsOn: '2030-01-15',
+            startsOn: '2027-01-15',
           }),
         undo: (conn) => undoClassChange(conn, { ...who, studentId: pick(students) }),
         transfer: (conn) =>
           confirmTransfer(conn, {
             ...who,
             studentId: pick(students),
-            lastDay: '2030-05-31',
+            lastDay: '2027-03-31',
             issueTc: true,
           }),
         cancel: (conn) => cancelTransfer(conn, { ...who, studentId: pick(students) }),
       };
       const tally = {};
       await commitSetUp();
-      await Promise.all(
+      await all(
         people.map(async (conn, person) => {
           for (let i = 0; i < 40; i += 1) {
             const name = pick(Object.keys(actions));

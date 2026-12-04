@@ -2,8 +2,8 @@ import { DataTypes } from 'sequelize';
 import { SCHOOL_COUNTERS } from '@real-estate/shared';
 
 // Table: school_counters (migration 20261203160200): the last admission or TC number given, per
-// school and year. Raised only with INSERT ... ON DUPLICATE KEY UPDATE inside the transaction that
-// uses the number (docs/modules/students/db.md, "Giving a number").
+// school and year (0 = none yet). Raised only with an UPDATE inside the transaction that uses the
+// number; the row is made before it (docs/modules/students/db.md, "Giving a number").
 export const defineSchoolCounter = (sequelize) => {
   const SchoolCounter = sequelize.define(
     'SchoolCounter',

@@ -13,7 +13,7 @@ import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { repoRoot } from './env.js';
 
-const backendRoot = path.join(repoRoot, 'backend');
+export const backendRoot = path.join(repoRoot, 'backend');
 const SAMPLE_SEEDERS = 'src/seeders/sample';
 const SAMPLE_SEEDS = [
   '20261203170000-students-dev-sample.cjs', // needs the auth sample: undone before it
@@ -25,18 +25,15 @@ const E2E_SEEDS = [
   '20261201120000-e2e-no-session-school.cjs',
 ];
 
-const run = (command) =>
+export const run = (command) =>
   execSync(command, {
     cwd: backendRoot,
     env: { ...process.env, NODE_ENV: 'test' },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
 
-export default function globalSetup() {
-  run(`node -e "require('./src/test/testDbGuard.cjs').assertTestDb()"`);
-  run('npx sequelize-cli db:create');
-  run('npx sequelize-cli db:migrate');
-  run('npx sequelize-cli db:seed:all');
+/** Removes the fixtures and the sample data with their files (UPLOAD_DIR of the tests). */
+export function undoSeeds() {
   run('node ../e2e/fixtures/reset-greenfield-activity.cjs');
   for (const seed of E2E_SEEDS) {
     run(`npx sequelize-cli db:seed:undo --seed ${seed} --seeders-path ${E2E_SEEDERS}`);
@@ -44,6 +41,14 @@ export default function globalSetup() {
   for (const seed of SAMPLE_SEEDS) {
     run(`npx sequelize-cli db:seed:undo --seed ${seed} --seeders-path ${SAMPLE_SEEDERS}`);
   }
+}
+
+export default function globalSetup() {
+  run(`node -e "require('./src/test/testDbGuard.cjs').assertTestDb()"`);
+  run('npx sequelize-cli db:create');
+  run('npx sequelize-cli db:migrate');
+  run('npx sequelize-cli db:seed:all');
+  undoSeeds();
   run(`npx sequelize-cli db:seed:all --seeders-path ${SAMPLE_SEEDERS}`);
   run(`npx sequelize-cli db:seed:all --seeders-path ${E2E_SEEDERS}`);
 }

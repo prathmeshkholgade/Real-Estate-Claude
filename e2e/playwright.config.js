@@ -9,6 +9,7 @@ export default defineConfig({
   testDir: './tests',
   // Migrates and seeds the *_test database (reference + Greenfield sample + e2e fixtures).
   globalSetup: './global-setup.js',
+  globalTeardown: './global-teardown.js',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,

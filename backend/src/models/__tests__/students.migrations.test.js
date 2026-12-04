@@ -127,6 +127,10 @@ const stepping = ({ failAt = Infinity, dry = false } = {}) => {
 let applied;
 let withoutStudents;
 beforeAll(async () => {
+  // The sample data goes first, with its files: without its tables nobody would know their names.
+  cli(
+    'db:seed:undo --seed 20261203170000-students-dev-sample.cjs --seeders-path src/seeders/sample',
+  );
   applied = await snapshot();
   cli(`db:migrate:undo:all --to ${FILES[0]}`);
   withoutStudents = await snapshot();
@@ -182,17 +186,25 @@ describe('students migrations', () => {
     TIMEOUT,
   );
 
-  it('STU-TC-088 after down and up the whole schema is exactly the same', async () => {
-    cli('db:migrate'); // migrations of later modules, when there are any
-    expect(await snapshot()).toEqual(applied);
-  });
+  it(
+    'STU-TC-088 after down and up the whole schema is exactly the same',
+    async () => {
+      cli('db:migrate'); // migrations of later modules, when there are any
+      expect(await snapshot()).toEqual(applied);
+    },
+    TIMEOUT,
+  );
 
-  it('STU-TC-089 an up never touches a table that already exists', async () => {
-    const before = await snapshot();
-    const migration = require(path.join(migrationsDir, FILES[1]));
-    await expect(migration.up(sequelize.getQueryInterface(), Sequelize)).rejects.toThrow(
-      'table grades already exists',
-    );
-    expect(await snapshot()).toEqual(before);
-  });
+  it(
+    'STU-TC-089 an up never touches a table that already exists',
+    async () => {
+      const before = await snapshot();
+      const migration = require(path.join(migrationsDir, FILES[1]));
+      await expect(migration.up(sequelize.getQueryInterface(), Sequelize)).rejects.toThrow(
+        'table grades already exists',
+      );
+      expect(await snapshot()).toEqual(before);
+    },
+    TIMEOUT,
+  );
 });

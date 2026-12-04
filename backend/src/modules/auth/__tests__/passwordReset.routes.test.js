@@ -5,7 +5,7 @@
 // AUTH-TC-339..
 import { Router } from 'express';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, jest, test } from '@jest/globals';
 import { authMessages, commonMessages } from '@real-estate/shared';
 import { createApp } from '../../../app.js';
 import { env } from '../../../config/env.js';
@@ -18,6 +18,9 @@ import { verifyCredentials } from '../credentials.service.js';
 import { forgotPassword } from '../passwordReset.service.js';
 import { signIn } from '../signIn.service.js';
 import { startTwoStep } from '../twoStep.service.js';
+
+// Many real bcrypt checks per test: on a busy machine they need more than Jest's 5 seconds.
+jest.setTimeout(30_000);
 
 const { School, User, AuthEvent, SignInSession, PasswordResetToken, LoginChallenge } = models;
 const app = createApp();

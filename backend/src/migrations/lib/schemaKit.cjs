@@ -15,10 +15,32 @@ const TABLE_OPTIONS = { engine: 'InnoDB', charset: 'utf8mb4', collate: 'utf8mb4_
 // Random UUIDs: ASCII, compared exactly.
 const asciiChar = (length) => `CHAR(${length}) CHARACTER SET ascii COLLATE ascii_bin`;
 
-// STU-BR-05: never empty, no space at the ends, no double space (NULL passes a CHECK).
+// A pattern as an SQL string. MySQL drops single backslashes in a string, so each is written twice.
+const pattern = (regExp) => `'${regExp.replace(/\\/g, '\\\\')}'`;
+
+// The whole value has this format. `\z` and not `$`, which also accepts a line break at the end.
+// 'c' = capital letters count.
+const hasFormat = (column, format) => `REGEXP_LIKE(${column}, ${pattern(`^${format}\\z`)}, 'c')`;
+
+// Something in it can be seen: not only spaces, control characters and invisible marks.
+const isVisible = (column) =>
+  `REGEXP_LIKE(${column}, ${pattern('[^\\p{Cc}\\p{Cf}\\p{Z}\\p{Default_Ignorable_Code_Point}]')})`;
+
+// An optional text is NULL or filled in, never '' or only spaces (NULL passes a CHECK).
+const filledIn = isVisible;
+
+// STU-BR-05 and 91, the backstop of cleanName and isAcceptableName in shared/src/text/names.js: no
+// space at the ends, no double space, no other space or control character, no direction marks.
+// The zero-width joiner and non-joiner (U+200D, U+200C) are allowed.
+const NOT_IN_NAMES =
+  '[\\x{0}-\\x{1F}\\x{7F}-\\x{A0}\\x{1680}\\x{2000}-\\x{200B}\\x{2028}-\\x{202F}\\x{205F}\\x{2060}' +
+  '\\x{2066}-\\x{2069}\\x{3000}\\x{FEFF}]';
 const cleanName = (column) =>
-  `CHAR_LENGTH(${column}) > 0 AND CHAR_LENGTH(${column}) = CHAR_LENGTH(TRIM(${column})) ` +
-  `AND ${column} COLLATE utf8mb4_bin NOT LIKE '%  %'`;
+  `${isVisible(column)} AND CHAR_LENGTH(${column}) = CHAR_LENGTH(TRIM(${column})) ` +
+  `AND NOT REGEXP_LIKE(${column}, ${pattern(`  |${NOT_IN_NAMES}`)})`;
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const MOBILE = '[+]91[6-9][0-9]{9}';
 
 // Trigger condition: the account in `column` is not of the row's school. "Who did it" columns are
 // ON DELETE SET NULL, so a composite key is impossible (it would clear school_id too).
@@ -135,4 +157,15 @@ async function dropTables(queryInterface, tables) {
   for (const table of tables) await queryInterface.dropTable(table);
 }
 
-module.exports = { asciiChar, buildSchema, changes, cleanName, dropTables, otherSchoolAccount };
+module.exports = {
+  MOBILE,
+  UUID,
+  asciiChar,
+  buildSchema,
+  changes,
+  cleanName,
+  dropTables,
+  filledIn,
+  hasFormat,
+  otherSchoolAccount,
+};

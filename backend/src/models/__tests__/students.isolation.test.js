@@ -77,8 +77,20 @@ const doc = (s, row) => f.document(s.school, row);
 const job = (s, row) => f.import(s.school, row);
 
 const LINKS = {
-  fk_sections_grade: ['sections', 'grade_id', 'gradeId', section],
-  fk_sections_academic_session: ['sections', 'academic_session_id', 'sessionId', section],
+  fk_sections_grade: [
+    'sections',
+    'grade_id',
+    'gradeId',
+    section,
+    'trg_sections_identity_immutable',
+  ],
+  fk_sections_academic_session: [
+    'sections',
+    'academic_session_id',
+    'sessionId',
+    section,
+    'trg_sections_identity_immutable',
+  ],
   fk_sections_class_teacher: ['sections', 'class_teacher_user_id', 'userId', section],
   fk_students_admission_session: [
     'students',

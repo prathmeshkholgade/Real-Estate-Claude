@@ -4,10 +4,12 @@
 // student, to a draft, or to nobody yet (temporary upload, STU-BR-71).
 
 const {
+  UUID,
   asciiChar,
   buildSchema,
   changes,
   dropTables,
+  hasFormat,
   otherSchoolAccount,
 } = require('./lib/schemaKit.cjs');
 
@@ -48,30 +50,21 @@ module.exports = {
         'report_card_key SMALLINT UNSIGNED GENERATED ALWAYS AS (IFNULL(report_card_year, 0)) VIRTUAL AFTER report_card_year',
       );
       await kit.unique('student_documents', ['storage_key'], 'uq_student_documents_storage_key');
+      // These two also serve the keys to the student and the draft.
       await kit.unique(
         'student_documents',
-        ['student_id', 'document_type', 'report_card_key'],
-        'uq_student_documents_student_id_type_report_card_key',
+        ['school_id', 'student_id', 'document_type', 'report_card_key'],
+        'uq_student_documents_school_id_student_id_type_report_card_key',
       );
       await kit.unique(
         'student_documents',
-        ['draft_id', 'document_type', 'report_card_key'],
-        'uq_student_documents_draft_id_type_report_card_key',
+        ['school_id', 'draft_id', 'document_type', 'report_card_key'],
+        'uq_student_documents_school_id_draft_id_type_report_card_key',
       );
       await kit.index(
         'student_documents',
         ['student_id', 'draft_id', 'created_at'],
         'idx_student_documents_student_id_draft_id_created_at',
-      );
-      await kit.index(
-        'student_documents',
-        ['school_id', 'student_id'],
-        'idx_student_documents_school_id_student_id',
-      );
-      await kit.index(
-        'student_documents',
-        ['school_id', 'draft_id'],
-        'idx_student_documents_school_id_draft_id',
       );
       for (const person of ['uploaded_by', 'verified_by']) {
         await kit.index(
@@ -117,6 +110,18 @@ module.exports = {
         'chk_student_documents_report_card_year',
         ['document_type', 'report_card_year'],
         "(document_type = 'report_card') = (report_card_year IS NOT NULL)",
+      );
+      await kit.check(
+        'student_documents',
+        'chk_student_documents_report_card_year_range',
+        ['report_card_year'],
+        'report_card_year BETWEEN 1990 AND 2100',
+      );
+      await kit.check(
+        'student_documents',
+        'chk_student_documents_storage_key',
+        ['storage_key'],
+        hasFormat('storage_key', UUID),
       );
       await kit.check(
         'student_documents',

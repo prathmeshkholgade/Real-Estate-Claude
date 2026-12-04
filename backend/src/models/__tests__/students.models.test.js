@@ -162,6 +162,12 @@ describe('students models = database', () => {
     const size = (value) => errorOf(f.document(school, { size_bytes: value }));
     expect(await size(L.documentMaxBytes)).toBe('no error');
     expect(await size(L.documentMaxBytes + 1)).toMatch(/chk_student_documents_size/);
+    const card = (year) =>
+      errorOf(f.document(school, { document_type: 'report_card', report_card_year: year }));
+    expect(await card(L.reportCardYearMin)).toBe('no error');
+    expect(await card(L.reportCardYearMax)).toBe('no error');
+    expect(await card(L.reportCardYearMin - 1)).toMatch(/chk_student_documents_report_card_year_r/);
+    expect(await card(L.reportCardYearMax + 1)).toMatch(/chk_student_documents_report_card_year_r/);
     const total = (value) => errorOf(f.import(school, { total_rows: value }));
     expect(await total(L.importMaxRows)).toBe('no error');
     expect(await total(L.importMaxRows + 1)).toMatch(/chk_student_imports_rows/);

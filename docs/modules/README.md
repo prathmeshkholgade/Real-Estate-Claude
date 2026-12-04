@@ -11,6 +11,6 @@ Start a module with `/new-module <name>`.
 | Module        | Folder         | Status                                          | Owner   | Dependencies   | Figma      |
 | ------------- | -------------- | ----------------------------------------------- | ------- | -------------- | ---------- |
 | auth | [auth/](auth/) | Done, waiting for the merge into `testing` | auth session | – | [figma.md](auth/figma.md) |
-| students | [students/](students/) | In progress (stage 3, database design) | students session | auth | [figma.md](students/figma.md) |
+| students | [students/](students/) | In progress (stage 3, database, finished) | students session | auth | [figma.md](students/figma.md) |
 | classes & sections | – | Next module after students; needed before a real school goes live | – | auth, students | Figma section "Classes & sections" (394:54237) |
 | parents | – | Planned | – | auth, students | Figma section "Parents" (306:23604) |
