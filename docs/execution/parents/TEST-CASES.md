@@ -39,6 +39,7 @@ Every test written for this module, how it was tested and the latest result. Upd
 | PAR-TC-033 | stage 3 | Linking first, then the mark | database | Linking is held open | The mark waits; the access given for the sibling stays | `backend/src/models/__tests__/parents.concurrency.test.js` | pass (2026-12-04) |
 | PAR-TC-034 | stage 3 | Two parents get one mobile at once | database | The first save is held open | The second waits and is refused with the first parent's name | `backend/src/models/__tests__/parents.concurrency.test.js` | pass (2026-12-04) |
 | PAR-TC-035 | stage 3 | Mobile and alternate number become equal | database | Change either one; move the old mobile to the alternate number | Refused whichever changes; the move is saved | `backend/src/models/__tests__/parents.concurrency.test.js` | pass (2026-12-04) |
+| PAR-TC-036 | stage 3 | Linking while the second place is empty | database | Link one without a mobile, then Kavitha, then another one, while Rohit and Sunita have no access; then give it to Sunita by hand | Only Kavitha gets the place; nobody else changes; by hand Sunita gets it; never more than 2 | `backend/src/models/__tests__/parents.concurrency.test.js` | pass (2026-12-04) |
 
 Types:
 - **database**: Jest against MySQL (the `_test` database), without the API.

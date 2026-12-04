@@ -380,6 +380,36 @@ describe('parents: linking and the mark at the same moment', () => {
   });
 });
 
+describe('parents: linking while the second place is empty', () => {
+  it('PAR-TC-036 only the new guardian can get the place; nobody who was linked before changes', async () => {
+    const d = await family({ rohit: { link: { app_access_slot: null } } });
+    const before = await linksOf(d.studentId);
+    const link = (parentId, guardiansVersion) =>
+      linkGuardian(
+        people[0],
+        d.request('sunita', { guardianId: undefined, parentId, guardiansVersion }),
+      );
+    // Without a mobile the new one gets nothing, and the place does not go to Rohit or Sunita.
+    const withoutMobile = await f.parent(school, { mobile: null });
+    await link(withoutMobile, 1);
+    const none = { slot: null, marked: 0, pickUp: 0 };
+    expect(await linksOf(d.studentId)).toEqual({ ...before, [withoutMobile]: none });
+    const kavitha = await f.parent(school);
+    await link(kavitha, 2);
+    const full = { ...before, [withoutMobile]: none, [kavitha]: { ...none, slot: 2 } };
+    expect(await linksOf(d.studentId)).toEqual(full);
+    // The place is taken now: the next one gets none, and Kavitha keeps hers.
+    const next = await f.parent(school);
+    await link(next, 3);
+    expect(await linksOf(d.studentId)).toEqual({ ...full, [next]: none });
+    // By hand staff can still choose Sunita, and there are never more than 2.
+    await giveAppAccess(people[0], d.request('sunita', { guardiansVersion: 4 }));
+    const links = await linksOf(d.studentId);
+    expect(links[d.parents.sunita].slot).toBe(2);
+    expect(Object.values(links).filter((one) => one.slot !== null)).toHaveLength(2);
+  });
+});
+
 describe('parents: two people at the same moment', () => {
   it('PAR-TC-034 two parents get the same mobile at once: the second is refused with the name of the first', async () => {
     const [one, two] = [

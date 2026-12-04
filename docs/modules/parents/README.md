@@ -113,6 +113,7 @@ App access
 - PAR-BR-29: With `parents.edit`, staff give the second place to a guardian who has a mobile number. If another guardian has it, the page names who loses it and asks for confirmation. That guardian is **not** marked and can get access again automatically (R1-Q8, R2-Q1).
 - PAR-BR-30: With `parents.edit`, staff remove app access from the second guardian. That guardian is marked "No app access" for this child at once. The place stays empty until staff give it to someone or PAR-BR-31 fills it (R2-Q2).
 - PAR-BR-31: App access is given automatically only when a student is registered, when a guardian is linked (STU-BR-26), and when unlinking a guardian frees a place (STU-BR-67). It goes to the next guardian linked who has a mobile number and passes PAR-BR-36.
+- PAR-BR-43: When a guardian is linked while the second place is empty, only the **new** guardian can get it, if PAR-BR-31 and 36 allow it. A guardian who was already linked never gets it through this. Linking never changes another guardian’s access. Staff can still give the place to another guardian by hand, within the limit of 2 (PAR-Q-003).
 - PAR-BR-32: Everyone who can open the parent sees who has app access (`hasAppAccess`, as in the students contract).
 
 The mark "No app access"
@@ -134,6 +135,7 @@ Approved by the developer on 2026-12-04. The developer tells the students sessio
 | Students rule | What changes |
 | ------------- | ------------ |
 | STU-BR-26: who gets app access | The next guardian with a mobile is skipped if the parent is marked for any child of the school (PAR-BR-36). Choosing by hand follows PAR-BR-29 to 35 |
+| STU-BR-26: linking while the second place is empty | Only the newly linked guardian can get it. Nobody else’s access changes (PAR-BR-43) |
 | STU-BR-27: a guardian without access becomes the primary contact when 2 others have it | Unchanged, but the one who loses access is not marked |
 | STU-BR-65: make primary contact | Also refused if this guardian is marked for this child (PAR-BR-34) |
 | STU-BR-67: free access after unlinking | Goes to the next guardian with a mobile who is not marked for any child. If there is none, the place stays empty |

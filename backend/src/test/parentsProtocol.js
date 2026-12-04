@@ -245,17 +245,13 @@ export function unlinkGuardian(conn, request) {
 }
 
 /**
- * The part of linking (students part 2) that concerns app access. It locks the parents of all guardians and
- * the new one, which is right whatever PAR-Q-003 decides. Until then only the new guardian can get an
- * empty second place, not one who was already waiting.
+ * The part of linking (students part 2) that concerns app access. Only the new guardian can get an empty
+ * second place, and nobody else's access changes (PAR-BR-43), so only the new parent is locked.
  */
 export function linkGuardian(conn, { parentId, ...request }) {
   const { schoolId, studentId, userId } = request;
   return changeGuardians(conn, request, async (links) => {
-    const parents = await lockParents(conn, schoolId, [
-      ...links.map((link) => link.parentId),
-      parentId,
-    ]);
+    const parents = await lockParents(conn, schoolId, [parentId]);
     const isFree = !links.some((link) => link.slot === 2);
     const next = isFree && (await nextForAppAccess(conn, schoolId, [parents.get(parentId)]));
     await conn.query(

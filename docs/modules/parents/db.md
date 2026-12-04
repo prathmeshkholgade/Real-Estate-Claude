@@ -2,7 +2,7 @@
 
 > **Status: the design was approved by the developer on 2026-12-04 and is implemented** in `backend/src/migrations/20261204160000-extend-parents.cjs` (DEC-008). The finished stage 3 waits for the developer's approval.
 
-Designed with the `db-architect` instructions and `/db-design`. Spec: [README.md](README.md) (PAR-BR-01 to 42). This module extends two tables of the students module and adds one. Conventions, names, "today" and the lock order are those of [students/db.md](../students/db.md) and are not repeated.
+Designed with the `db-architect` instructions and `/db-design`. Spec: [README.md](README.md) (PAR-BR-01 to 43). This module extends two tables of the students module and adds one. Conventions, names, "today" and the lock order are those of [students/db.md](../students/db.md) and are not repeated.
 
 ## Overview
 
@@ -111,7 +111,7 @@ The lock order is that of the students module: the student, then the parents by 
 | Edit a parent | parent | `version`; emptying the mobile: no slot for any child; emptying the address: not in slot 1 for any child; the resulting mobile and alternate number differ. A mobile that another parent got at the same moment is refused by the unique index, and the service names that parent (PAR-BR-11) |
 | Give app access | student, then the parents of the new and the previous second guardian | student has not left, `guardians_version`, not marked for this child, has a mobile |
 | Remove access, set or remove the mark | student, then **the parent** | student has not left, `guardians_version`, not the primary contact; not marked already, or marked when the mark is removed (otherwise the last person would replace the one who marked) |
-| Link a guardian (students part 2) | student, then the parents of all its guardians **and the new one** | as in the students module; a free second place: see the last row. Who can get it is open ([PAR-Q-003](../../execution/parents/questions/PAR-Q-003-empty-place-when-linking.md)); these locks are right for both answers |
+| Link a guardian (students part 2) | student, then **the new parent** | as in the students module; a free second place goes only to the new guardian, so no other parent is locked (PAR-BR-43). "Make primary contact" has its own locks |
 | Unlink | student, then the parents of all its guardians | student has not left, `guardians_version`, not the only guardian, not slot 1; then who gets a free place |
 | Change pick-up permission | student | student has not left, `guardians_version` |
 | Automatic access: registration, linking, a place freed by unlinking | as above; the parents are locked **before** the marks are read | the parent has a mobile and no mark for any child of the school |
@@ -139,7 +139,7 @@ Marking, unlinking, app access and pick-up permission raise the student's `guard
 | 25 | Service | `guardians_version` |
 | 26, 27, 41 | DB + service | Default 0, its own column; the mark never touches it |
 | 28 | DB + service | Existing slots: at most 2, the primary contact is one of them |
-| 29 to 31, 33, 35, 37, 38 | Service | Under the locks above |
+| 29 to 31, 33, 35, 37, 38, 43 | Service | Under the locks above |
 | 32, 40 | Model + service | The model leaves the mark out of every query. Only the scope `withMark` reads it, for people with `parents.edit` and for the checks under the locks |
 | 34 | DB + service | CHECK; the service gives the message |
 | 36 | Service | Under the parent's lock. MySQL cannot tell automatic access from access given by hand |

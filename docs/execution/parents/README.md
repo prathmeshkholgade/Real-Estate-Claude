@@ -11,9 +11,8 @@ None yet (stage 5).
 | ID | Question | For | Blocks |
 | -- | -------- | --- | ------ |
 | [PAR-Q-001](questions/PAR-Q-001-missing-frames.md) | Screens and controls the rules need but Figma does not have: edit mode, app access, the mark, pick-up permission and others | designer | each screen or control only |
-| [PAR-Q-003](questions/PAR-Q-003-empty-place-when-linking.md) | When a guardian is linked and the second place is empty: only the new one, or also one who was waiting? | developer | linking (students part 2) |
 
-Answered: [PAR-Q-002](questions/PAR-Q-002-record-unlinking.md) (unlinking is recorded in a new table).
+Answered: [PAR-Q-002](questions/PAR-Q-002-record-unlinking.md) (unlinking is recorded in a new table), [PAR-Q-003](questions/PAR-Q-003-empty-place-when-linking.md) (only the newly linked guardian can get an empty place).
 
 ## Dependencies on students
 
@@ -25,6 +24,7 @@ Details: "Dependencies" in the [spec](../../modules/parents/README.md).
 | Registration and linking skip a parent who is marked "No app access" for any child, with tests | This module, in students code | After `origin/feature/students` is merged into this branch |
 | "Make primary contact" refuses a marked guardian, with tests | This module, in students code | After students part 2 is merged into this branch |
 | Registration that fills an empty address raises the parent's version, with tests | This module, in students code | After `origin/feature/students` is merged into this branch |
+| Linking gives an empty second place only to the new guardian, never to one who was already linked (PAR-BR-43) | The developer tells the students session | Before linking is built (students part 2) |
 
 ## Open items
 

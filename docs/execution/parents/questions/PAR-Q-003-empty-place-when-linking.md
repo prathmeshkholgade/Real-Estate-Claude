@@ -1,7 +1,7 @@
 # PAR-Q-003: Who gets an empty second place when a guardian is linked?
 
-- **Status:** open (developer)
-- **Blocks:** linking in students part 2, and the dialog AD-PAR-05. Not the database
+- **Status:** answered (2026-12-04)
+- **Blocks:** nothing
 - **Asked by:** parents session, 2026-12-04 (found by the database review)
 
 ## Context
@@ -15,3 +15,4 @@ App access goes "to the next guardian linked who has a mobile number" (STU-BR-26
 
 ## Answer
 
+Developer, 2026-12-04: "only Kavitha, the newly linked guardian, gets the empty app access place. Linking a guardian must never change another guardian's access. Staff can still give access to Sunita by hand, within the limit of 2." Option 1. Recorded as PAR-BR-43.
