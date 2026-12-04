@@ -32,8 +32,9 @@ export const joiErrorToFields = (error) => {
   return fields;
 };
 
-// Validates with the shared options: { value } when valid, { fields } when not.
-export const validateWith = (schema, input) => {
-  const { value, error } = schema.validate(input, VALIDATION_OPTIONS);
+// Validates with the shared options: { value } when valid, { fields } when not. `context` holds what a
+// rule cannot know by itself: { today: 'YYYY-MM-DD' }, the school's date (forms: useForm({ context })).
+export const validateWith = (schema, input, context) => {
+  const { value, error } = schema.validate(input, { ...VALIDATION_OPTIONS, context });
   return error ? { fields: joiErrorToFields(error) } : { value };
 };

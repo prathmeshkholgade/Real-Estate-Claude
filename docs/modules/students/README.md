@@ -1,6 +1,6 @@
 # students: the student record
 
-> **Status: stage 1 (spec) and stage 2 (pages) approved, stage 3 (database design) approved, all on 2026-12-03.** The spec includes the rules added after stage 1: STU-BR-57 to 92.
+> **Status: stage 1 (spec) and stage 2 (pages) approved, stage 3 (database design) approved, all on 2026-12-03. Stage 4 (API contract) of part 1 approved on 2026-12-04.** The spec includes the rules added after stage 1: STU-BR-57 to 92.
 
 Prefix `STU`. Branch `feature/students`. Board: [docs/execution/students/](../../execution/students/README.md).
 
@@ -261,12 +261,99 @@ Screens or controls we need that Figma does not have are in STU-Q-001, 003 and 0
 
 ## Interfaces
 
-Written in stage 4. Fixed now:
+General:
 
 - Every route uses auth's `authenticate` and `requirePermission` with the seeded permissions. No new permission is needed.
 - The school comes from the signed-in account. Another school's record answers 404, as if it did not exist.
 - Registration accepts an optional academic session (STU-BR-16).
 - Validation schemas and messages live in `shared/`.
+
+### API contract, part 1 (stage 4, approved 2026-12-04)
+
+Schemas: `shared/src/schemas/students.schema.js` and `parentFields.schema.js` (fields shared with the parents module). Messages: `students.messages.js`, `parentFields.messages.js`, `layout.messages.js`. The envelope and errors follow `.claude/rules/validation.md`.
+
+#### Rules for every endpoint
+
+- A class teacher sees only the students of their section in the current session (STU-BR-03, 78). Any other student answers 404.
+- Dates are `YYYY-MM-DD`, times are ISO 8601 in UTC. "Today" is the date in the school's time zone, and the date of birth is checked against it (`context.today` of the schemas).
+- Searches are POST with a body, because request addresses are logged and may hold nothing but ids (db.md). For the same reason the address of the list page keeps the grade, section, status, sort and page, but never the search text.
+- The body of a registration is one flat object. `error.fields`, the step forms and a saved draft use the same paths, for example `guardians.0.mobile`.
+- Each person is written as `{ id, name }`, or `null` when the account no longer exists.
+
+#### List
+
+| Method and path | Permission | Request | Answer |
+| --------------- | ---------- | ------- | ------ |
+| POST `/api/students/search` | `students.view` | `searchStudentsSchema`: `search` (name or admission number), `gradeId`, `sectionId`, `status` (`enrolled`, `left`), `sort` (`student`, `class`, `guardian`), `direction`, `page`, `pageSize` (25) | 200 rows `{ id, fullName, admissionNumber, class: { gradeLevel, section }, guardian: { fullName, mobile }, status, leavingDate }`; `meta { page, pageSize, total, totalUnfiltered }` |
+| POST `/api/students/export` | `students.create` | `exportStudentsSchema`: the same filters without paging, or `studentIds` (1 to 100 ticked rows) | 200 CSV file, UTF-8 with BOM: Name, Admission number, Class, Guardian, Mobile. A cell that a spreadsheet would run as a formula is escaped |
+| GET `/api/students/class-options?academicSessionId=` | `students.view` | `classOptionsQuerySchema`; the current session when left out | 200 `{ session: { id, name, startDate, endDate }, grades: [{ id, level, sections: [{ id, name, capacity, seatsTaken, classTeacher }] }] }`. A teacher gets only their own section |
+
+#### Registration
+
+| Method and path | Permission | Request | Answer |
+| --------------- | ---------- | ------- | ------ |
+| POST `/api/students/duplicates` | `students.create` | `findDuplicatesSchema`: `fullName`, `dateOfBirth`, `draftId` | 200 `{ matches }`, see below |
+| POST `/api/students/guardians-check` | `students.create` | `studentGuardiansSchema` (step 2) | 204, or 422 on the guardian: mobile already used (names the parent), a chosen first guardian without a mobile, or without an address and none typed |
+| POST `/api/students/parent-search` | `students.create` and `parents.view` | `searchParentsToLinkSchema`: `search`, 3 to 100 characters | 200 at most 10 `{ id, fullName, mobile, hasAddress, registeredYear, children: [{ fullName, class }] }`; `meta { total }` |
+| POST `/api/student-uploads` | `students.create` | multipart `file`, `documentType`, `reportCardYear` (`uploadDocumentSchema`) | 201 `{ id, documentType, reportCardYear, fileName, sizeBytes }`. Only the person who uploaded it can use it, for 24 hours (STU-BR-71) |
+| DELETE `/api/student-uploads/:id` | `students.create` | | 204 |
+| POST `/api/students` | `students.create` | `registerStudentSchema` | 201 `{ id, fullName, admissionNumber, rollNumber, class, missingDocuments }` |
+
+A match is `{ type: 'draft', id, savedAt, savedBy }` or `{ type: 'student', id, admissionNumber, class, leftOn }`. To continue, the client sends the `{ type, id }` of the matches it has shown as `confirmedMatches`; a match that is not among them answers 409 again (STU-BR-80).
+
+#### Drafts
+
+| Method and path | Permission | Request | Answer |
+| --------------- | ---------- | ------- | ------ |
+| POST `/api/student-drafts/search` | `students.create` | `searchStudentDraftsSchema` | 200 rows `{ id, fullName, class, guardian, updatedAt, updatedBy }`; `meta` as above. Its screen waits for STU-Q-003 |
+| POST `/api/student-drafts` | `students.create` | `createStudentDraftSchema` | 201 the draft |
+| GET `/api/student-drafts/:id` | `students.create` | | 200 every field of the registration, `documents`, `version`, `updatedAt`, `updatedBy`, `classOutdated` |
+| PUT `/api/student-drafts/:id` | `students.create` | `updateStudentDraftSchema`: the whole draft and its `version` | 200 the draft. A save that changes nothing keeps the version and the 90 days (STU-BR-77) |
+| DELETE `/api/student-drafts/:id?version=` | `students.create` | `draftVersionQuerySchema` | 204 |
+| DELETE `/api/student-drafts/:id/documents/:documentId?version=` | `students.create` | `documentParamsSchema`, `draftVersionQuerySchema` | 200 `{ version }` |
+| POST `/api/student-drafts/:id/register` | `students.create` | `registerStudentDraftSchema`: `version`, `confirmedMatches` | 201 as POST `/api/students`. The saved draft must pass `registerStudentSchema`; otherwise 422 with the paths of the wizard |
+
+#### Profile
+
+| Method and path | Permission | Answer |
+| --------------- | ---------- | ------ |
+| GET `/api/students/:id` | `students.view` | 200 names, numbers, class, status, admission date, planned move and leaving date, personal details, address and emergency contact, `version`, `updatedAt`, `updatedBy` |
+| GET `/api/students/:id/guardians` | `students.view` | 200 `{ guardiansVersion, guardians: [{ id, parentId, relationship, fullName, mobile, email, occupation, isPrimaryContact, hasAppAccess, otherChildren }] }`. `otherChildren` has only students the viewer may see |
+| GET `/api/students/:id/academics` | `students.view` | 200 `[{ session, class, rollNumber, classTeacher, status }]`, status `current`, `upcoming`, `completed` or `left` |
+| GET `/api/students/:id/documents` | `students.view` | 200 `[{ id, documentType, reportCardYear, status, fileName, sizeBytes, uploadedAt }]`; an expected document that is absent has `status: 'missing'` and `id: null` (STU-BR-51) |
+
+#### Documents of a student
+
+All need `students.manage_documents`, and answer 409 `student_left` for a change after the last day (STU-BR-83).
+
+| Method and path | Request | Answer |
+| --------------- | ------- | ------ |
+| POST `/api/students/:id/documents` | multipart `file`, `documentType`, `reportCardYear` | 201 the document, or 409 `document_exists` |
+| PUT `/api/students/:id/documents/:documentId` | multipart `file` | 200 the new document, with a new id, awaiting review. 404 if it was replaced or deleted meanwhile |
+| POST `/api/students/:id/documents/:documentId/verify` | | 200 the document. Final; a repeat changes nothing (STU-BR-89). Its button waits for STU-Q-006 |
+| DELETE `/api/students/:id/documents/:documentId` | | 204 |
+| GET `/api/students/:id/documents/:documentId/file` | | 200 the file, never cached. Also allowed after the student has left |
+
+Files: PDF, JPG or PNG up to 5 MB, a photo only JPG or PNG. The type is read from the content, not from the name (`documentFileError`). A refused file answers 422 on `file`.
+
+#### Refusals
+
+409 `CONFLICT` with `error.details.reason` (`STUDENT_REFUSALS`). The message is complete and shown as it is.
+
+| Reason | When | More in `details` |
+| ------ | ---- | ----------------- |
+| `record_changed` | Another save came first (STU-BR-72, 73) | `changedBy`, `changedAt` |
+| `possible_duplicate` | A match that was not confirmed | `matches` |
+| `section_full` | No seat left | `sectionId` |
+| `choose_class_again` | The section belongs to another session (STU-BR-79) | |
+| `no_current_session`, `session_not_open`, `session_over` | The session cannot take students (STU-BR-16, 88) | |
+| `numbers_used_up` | 9,999 admission numbers in one year | |
+| `try_again` | Still a deadlock after 5 attempts | |
+| `upload_gone` | A temporary upload no longer exists | `uploadIds` |
+| `document_exists` | A document of this type is already there | |
+| `student_left` | The student has left | |
+
+Locking, retries and the order of the checks: "Locks and transactions" in [db.md](db.md), with `backend/src/test/studentsProtocol.js` as the reference.
 
 ## UI/design references
 

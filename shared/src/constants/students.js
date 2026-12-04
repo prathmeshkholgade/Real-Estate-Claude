@@ -82,3 +82,31 @@ export const STUDENT_IMPORT_STATUSES = list(
 
 // school_counters.counter (STU-BR-18, STU-BR-46)
 export const SCHOOL_COUNTERS = list('admission', 'transfer_certificate');
+
+// ---------- values of the API that are not stored ----------
+
+// What a student is today, read from dates (db.md, "How date rules take effect")
+export const STUDENT_STATUSES = list('new_admission', 'enrolled', 'left');
+// The status filter of the list (STU-BR-55). Drafts have their own endpoint.
+export const STUDENT_LIST_STATUSES = list('enrolled', 'left');
+export const STUDENT_LIST_SORTS = list('student', 'class', 'guardian');
+export const SORT_DIRECTIONS = list('asc', 'desc');
+export const DOCUMENT_STATUSES = list('verified', 'awaiting_review', 'missing');
+export const ACADEMIC_STATUSES = list('current', 'upcoming', 'completed', 'left');
+export const DUPLICATE_TYPES = list('student', 'draft');
+
+// error.details.reason of a 409 CONFLICT, part 1
+export const STUDENT_REFUSALS = Object.freeze({
+  RECORD_CHANGED: 'record_changed',
+  POSSIBLE_DUPLICATE: 'possible_duplicate',
+  SECTION_FULL: 'section_full',
+  CHOOSE_CLASS_AGAIN: 'choose_class_again',
+  NO_CURRENT_SESSION: 'no_current_session',
+  SESSION_NOT_OPEN: 'session_not_open',
+  SESSION_OVER: 'session_over',
+  NUMBERS_USED_UP: 'numbers_used_up',
+  TRY_AGAIN: 'try_again',
+  UPLOAD_GONE: 'upload_gone',
+  DOCUMENT_EXISTS: 'document_exists',
+  STUDENT_LEFT: 'student_left',
+});

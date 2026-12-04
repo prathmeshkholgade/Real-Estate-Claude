@@ -63,6 +63,7 @@ No real school goes live before all of these are ready (developer, 2026-12-03):
 - **Parents**: until it exists, a school cannot fix a parent's wrong phone number or unlink a wrongly linked parent.
 - **Academic sessions**: a school needs a way to create its sessions and set the current one. Today only the sample data creates them, and no planned module does.
 - **The first-password screen**: new staff set their password from an emailed link, and that screen is not designed yet (AUTH-Q-002).
+- **Uploading optional documents on the profile** (report card, medical fitness certificate): needs an upload control with a type choice, which is not designed yet (STU-Q-006).
 - **Real SMS and email providers**: only log-only senders exist, and the API refuses to start in production with them.
 
 Open decision (not taken yet): wait for the full promotion, after Results and Fees, or build a simpler promotion without their checks if a school must go live sooner.

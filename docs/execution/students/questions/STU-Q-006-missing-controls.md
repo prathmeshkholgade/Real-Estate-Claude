@@ -16,7 +16,7 @@
 | AD-STU-16 | Changing a linked guardian's relationship | STU-BR-64 | Available in the API only |
 | AD-STU-16 | "Make primary contact" for a linked guardian, with the refusal when there is no mobile | STU-BR-65, text approved | Available in the API only |
 | AD-STU-23 | "Mark verified" on a document awaiting review | R2-Q26 | Available in the API only |
-| AD-STU-23 | Choosing the document type after an upload | Figma mentions it but has no frame | Upload only from the row of a listed document |
+| AD-STU-23 | **Before go-live:** an upload control with a type choice (and the session of a report card) | Figma mentions the choice but has no frame. Optional documents never show as Missing (STU-BR-51), so they have no row to upload from, also not after a deletion | Upload only from the row of a listed document. An optional document can be replaced there, but not added; the API accepts it |
 | AD-STU-23 | The documents tab for a teacher, who cannot open files | R2-Q15 | The same tab without actions |
 
 ## Options
@@ -26,3 +26,5 @@
 ## Answer
 
 Developer, 2026-12-03: the session field was asked for explicitly; the others follow from accepted recommendations. Waiting for the frames.
+
+Developer, 2026-12-04: the upload control with a type choice also waits for the designer, and must be solved before a real school goes live.

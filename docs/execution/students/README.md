@@ -1,6 +1,6 @@
 # students: execution board
 
-Prefix `STU`. Branch `feature/students`. Spec: [docs/modules/students/README.md](../../modules/students/README.md) (stages 1 to 3 finished; next is stage 4 of part 1). Rules: [issue-tracker.md](../../agents/issue-tracker.md).
+Prefix `STU`. Branch `feature/students`. Spec: [docs/modules/students/README.md](../../modules/students/README.md) (stages 1 to 3 finished; stage 4 of part 1 approved; next are its tickets). Rules: [issue-tracker.md](../../agents/issue-tracker.md).
 
 ## Build plan (developer, 2026-12-03: two parts)
 
@@ -41,6 +41,7 @@ Answered: [STU-Q-002](questions/STU-Q-002-third-guardian-message.md) (text for a
 | No real school goes live before the go-live conditions are met | Developer, 2026-12-03: "Go-live conditions" in [PROJECT.md](../../PROJECT.md) | Sample data in development and tests |
 | A student who left cannot come back, and a transfer cannot be cancelled after the last day | Developer, 2026-12-03: re-admission is a go-live condition; no table change now | Nothing |
 | How long records of students who left are kept | Open for the school's data protection owner; no effect on the tables | They are kept |
+| An optional document (report card, medical fitness certificate) cannot be uploaded on the profile, and not again after it was deleted there | Developer, 2026-12-04: wait for the designer's upload control with a type choice ([STU-Q-006](questions/STU-Q-006-missing-controls.md)). Must be solved before a real school goes live | The API accepts it; "Replace" works for a file that is there |
 | "Log out" moves from Home into the user menu, with the auth tests that use it | Developer, 2026-12-03 ([figma.md](../../modules/students/figma.md), "App shell") | The button stays on Home until the shell is built |
 
 ## Decisions

@@ -30,6 +30,18 @@ export const ROLE_CODES = Object.freeze({
   PARENT: 'parent',
   STUDENT: 'student',
 });
+// The names people see (top bar, user menu), equal to roles.name in the reference seeder.
+export const ROLE_LABELS = Object.freeze({
+  super_admin: 'Super admin',
+  principal: 'Principal',
+  school_admin: 'School admin',
+  office_staff: 'Office staff',
+  admissions_officer: 'Admissions officer',
+  accountant: 'Accountant',
+  teacher: 'Teacher',
+  parent: 'Parent',
+  student: 'Student',
+});
 export const ALL_ROLE_CODES = list(...Object.values(ROLE_CODES));
 
 // Roles that may log in on a school portal (roles.is_staff_role = 1, AUTH-BR-05).

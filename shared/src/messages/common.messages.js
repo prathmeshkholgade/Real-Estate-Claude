@@ -3,6 +3,7 @@ export const commonMessages = {
   invalidInput: 'Please check the highlighted fields',
   invalidJson: 'The request body is not valid JSON',
   unknownField: 'This field is not allowed',
+  invalidValue: 'This value is not allowed',
   routeNotFound: 'The requested resource was not found',
   notFound: 'The requested item was not found',
   conflict: 'This item already exists',

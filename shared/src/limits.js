@@ -47,6 +47,11 @@ export const LIMITS = {
     reportCardYearMax: 2100,
     importMaxRows: 2000, // STU-BR-32, chk_student_imports_rows
     importMaxBytes: 5 * 1024 * 1024, // STU-BR-32; the CSV itself, no column
+    listPageSize: 25, // STU-BR-55
+    searchMax: 100, // technical, like the three below
+    parentSearchMin: 3,
+    parentSearchResults: 10,
+    confirmedMatchesMax: 100,
     draftGuardiansMax: 20, // technical: no rule limits the guardians, this only limits one request
   },
 };

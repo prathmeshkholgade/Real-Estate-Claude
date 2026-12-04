@@ -131,10 +131,21 @@ Stage 3 (database) has no ticket: its rows prove the design in [`docs/modules/st
 | STU-TC-121 | stage 3 | An import 24 hours after the upload (STU-BR-41, 90) | integration | Uploaded 1,439 and 1,441 minutes ago, in each status; then the clean-up, twice | No row more, also before the clean-up; then failed, with its CSV to delete; students already imported stay | `dates` | pass (2026-12-03) |
 | STU-TC-122 | stage 3 | Sample data on other days | integration | Seed with the database's clock on 2026-04-02, 2027-03-20, 2027-04-01 and 2031-01-01 | Every state of 092 each time | `sampleSeed` | pass (2026-12-03) |
 | STU-TC-123 | stage 3 | The path of a student file | integration | Good keys; `../`, a capital letter, a line break, another extension | Inside the folder, or refused | `sampleSeed` | pass (2026-12-03) |
+| STU-TC-124 | stage 4 | Fields of a parent: name, mobile, email, occupation, address, relationship (STU-BR-22, 29, 91) | unit | Valid values, each rule broken, the length limits, empty and missing; mobiles with spaces, hyphens, 0, 91 and +91 | Cleaned and stored as +91 and 10 digits; otherwise the exact message | `shared/src/schemas/__tests__/parentFields.schema.test.js` | pass (2026-12-04) |
+| STU-TC-125 | stage 4 | Registration (STU-BR-13, 56) | unit | Complete; empty; each field wrong; admission number, roll number and school sent along; today and yesterday as date of birth; no school date | The exact message at the path of the field; extra fields refused; the step forms give the same messages | `shared/src/schemas/__tests__/students.schema.test.js` | pass (2026-12-04) |
+| STU-TC-126 | stage 4 | Guardians of a registration (STU-BR-22, 24, 84) | unit | First and further guardian; a chosen parent with and without typed details; the same mobile or parent twice; 20 and 21 | Mobile and address needed only for the first; the later of two equal ones is marked | `shared/src/schemas/__tests__/students.schema.test.js` | pass (2026-12-04) |
+| STU-TC-127 | stage 4 | Drafts (STU-BR-11, 72, 73) | unit | Only a name; wrong values; without and with a wrong version | Only the name is required, everything filled in must be valid; a complete draft passes the registration | `shared/src/schemas/__tests__/students.schema.test.js` | pass (2026-12-04) |
+| STU-TC-128 | stage 4 | Duplicate check and confirmed matches (STU-BR-19, 80) | unit | Empty, valid and incomplete bodies | The exact messages | `shared/src/schemas/__tests__/students.schema.test.js` | pass (2026-12-04) |
+| STU-TC-129 | stage 4 | List, export, class options and searches (STU-BR-55) | unit | Defaults; each filter wrong; 0, 100 and 101 ticked rows; a parent search of 2 characters | Enrolled, by name, 25 per page; the exact messages | `shared/src/schemas/__tests__/students.schema.test.js` | pass (2026-12-04) |
+| STU-TC-130 | stage 4 | Document type and session of a report card (STU-BR-92) | unit | Each type with and without a session; 1989 and 2101; wrong ids | A session only for a report card, from 1990 to 2100 | `shared/src/schemas/__tests__/students.schema.test.js` | pass (2026-12-04) |
+| STU-TC-131 | stage 4 | No default text of Joi reaches a person | unit | About 25 wrong values in every field of 10 schemas, also inside guardians | Every error text is a constant of `shared/` | `shared/src/schemas/__tests__/students.schema.test.js` | pass (2026-12-04) |
+| STU-TC-132 | stage 4 | Dates, labels and nationalities (STU-BR-56) | unit | Midnight in India; 29 February; every database value | The date of the school; every value has a label; 197 nationalities, Indian first, none twice | `shared/src/text/__tests__/students.test.js` | pass (2026-12-04) |
+| STU-TC-133 | stage 4 | A document file (STU-BR-50) | unit | Type, size at and over 5 MB, empty, long name, a PDF as photo | The exact message or accepted | `shared/src/text/__tests__/students.test.js` | pass (2026-12-04) |
+| STU-TC-134 | stage 4 | The two texts corrected at the approval | unit | Compare word for word | The approved words | `shared/src/text/__tests__/students.test.js` | pass (2026-12-04) |
 
 ## Validation parity
 
-None yet. The Joi schemas and messages come in stage 4, the API in stage 5 and the forms in stage 6.
+The shared schemas and messages are tested (STU-TC-124 to 134). The API and the forms do not exist yet; their tickets must add the same checks in the API response and on screen.
 
 ## Not tested
 
